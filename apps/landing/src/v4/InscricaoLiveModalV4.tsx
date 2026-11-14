@@ -25,6 +25,13 @@ import { SemQuebraNoHifen } from './SemQuebraV4'
 
 const ORIGEM = 'live-lancamento'
 
+/* LINK DIRETO DA INSCRIÇÃO (Francis, 14/11): o atendimento do chat e do
+   WhatsApp manda https://solarbuyside.com.br/#inscricao-live, e quem toca cai
+   no bloco da live com esta janela já aberta, sem procurar o botão. Quem abre
+   é o LancamentoV4, que só existe no pré-lançamento: no modo vendas o hash não
+   tem bloco para onde ir e a página abre normal. */
+export const HASH_INSCRICAO_LIVE = 'inscricao-live'
+
 type Props = {
   aberto: boolean
   aoFechar: () => void

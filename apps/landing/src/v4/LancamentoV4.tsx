@@ -4,7 +4,7 @@ import { useContent } from '../contexts/ContentContext'
 import { CMSText } from '../components/CMSText'
 import { Img, Reveal } from './atoms'
 import { temConteudo } from './cms'
-import { InscricaoLiveModalV4 } from './InscricaoLiveModalV4'
+import { HASH_INSCRICAO_LIVE, InscricaoLiveModalV4 } from './InscricaoLiveModalV4'
 import { capturaDoBuild } from './ambiente'
 import { SemQuebraNoHifen } from './SemQuebraV4'
 import {
@@ -98,6 +98,23 @@ export const LancamentoV4: React.FC = () => {
   // Primeiro render (e o build): fase "antes", relógio em branco.
   const fase: FaseLive = agora !== null && inicio !== null ? faseDaLive(agora, inicio, duracao) : 'antes'
   const restante = agora !== null && inicio !== null ? tempoRestante(inicio - agora) : null
+
+  /* #inscricao-live na URL: rola até o bloco e abre a inscrição. Vale na
+     chegada e quando o hash muda com a página aberta (o link no chat do
+     site). A fase é lida na hora, sem esperar o relógio: depois da live não
+     há inscrição, e aí o link só rola até o bloco. */
+  useEffect(() => {
+    if (capturaDoBuild()) return
+    const abrirPeloHash = () => {
+      if (window.location.hash !== `#${HASH_INSCRICAO_LIVE}`) return
+      document.getElementById(ID_LIVE)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const faseAgora = inicio !== null ? faseDaLive(Date.now(), inicio, duracao) : 'antes'
+      if (faseAgora !== 'depois') setModalAberto(true)
+    }
+    abrirPeloHash()
+    window.addEventListener('hashchange', abrirPeloHash)
+    return () => window.removeEventListener('hashchange', abrirPeloHash)
+  }, [inicio, duracao])
 
   const titulos: Record<FaseLive, string> = {
     antes: txt('title', 'Em poucos dias, o Solar Buy-Side<br/>será revelado ao vivo.'),
