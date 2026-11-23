@@ -182,7 +182,10 @@ export const LancamentoV4: React.FC = () => {
   }
 
   return (
-    <div id={ID_LIVE} className="v4-live mx-auto mt-24 max-w-5xl">
+    <div id={ID_LIVE} className="v4-live relative mx-auto mt-24 max-w-5xl">
+      {/* Alvo do link #inscricao-live. Estar no HTML pré-renderizado faz o
+          navegador já abrir parado aqui, sem mostrar o hero antes. */}
+      <span id={HASH_INSCRICAO_LIVE} className="absolute inset-x-0 top-0" aria-hidden />
       <Reveal delay={120}>
         <div className="v4-conic-frame rounded-[2.5rem] p-px">
           <div className="v4-conic-inner rounded-[calc(2.5rem-1px)] bg-[#0d0a08] px-5 py-12 text-center sm:px-10 md:px-14 md:py-16">

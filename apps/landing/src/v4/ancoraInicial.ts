@@ -1,6 +1,3 @@
-import { HASH_INSCRICAO_LIVE } from './InscricaoLiveModalV4'
-import { ID_LIVE } from './prelancamento'
-
 /* Link com âncora aberto de fora (Francis, 22/11: a figurinha do Story do
    vídeo da live aponta para solarbuyside.com.br/#lancamento).
 
@@ -14,13 +11,8 @@ import { ID_LIVE } from './prelancamento'
    visitante toca, rola ou tecla (ele assumiu o controle) ou após 6s. */
 const LIMITE_MS = 6000
 
-/* Hash que não é id de elemento: #inscricao-live abre a janela de inscrição
-   (LancamentoV4) e posiciona no bloco da live. */
-const ALVO_DO_HASH: Record<string, string> = { [HASH_INSCRICAO_LIVE]: ID_LIVE }
-
 export function manterAncoraInicial(): () => void {
-  const hash = decodeURIComponent(window.location.hash.slice(1))
-  const id = ALVO_DO_HASH[hash] ?? hash
+  const id = decodeURIComponent(window.location.hash.slice(1))
   if (!id) return () => {}
 
   let encerrado = false
