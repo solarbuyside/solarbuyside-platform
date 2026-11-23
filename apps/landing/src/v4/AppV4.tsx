@@ -19,6 +19,7 @@ import { EquipeV4 } from './EquipeV4'
 import { AuthorityV4 } from './AuthorityV4'
 import { ContactV4, FAQV4, FooterV4 } from './ClosingV4'
 import { usePreLancamento } from './prelancamento'
+import { manterAncoraInicial } from './ancoraInicial'
 
 /* V4 "SOLAR DAWN" — a LP oficial, na raiz "/".
 
@@ -98,6 +99,8 @@ export default function AppV4() {
      FAQ saem; o card de preço vira o bloco da live (dentro do PricingV4). Ver
      src/v4/prelancamento.ts. */
   const { preLancamento } = usePreLancamento()
+
+  useEffect(() => manterAncoraInicial(), [])
 
   useEffect(() => {
     trackPageView()
