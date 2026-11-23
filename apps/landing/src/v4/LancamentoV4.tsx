@@ -105,9 +105,12 @@ export const LancamentoV4: React.FC = () => {
      há inscrição, e aí o link só rola até o bloco. */
   useEffect(() => {
     if (capturaDoBuild()) return
-    const abrirPeloHash = () => {
+    /* Na chegada quem posiciona é o ancoraInicial.ts (pulo direto, sem rolar
+       a página inteira, realinhando enquanto o layout cresce). Aqui só rola
+       quando o hash muda com a página já aberta. */
+    const abrirPeloHash = (evento?: HashChangeEvent) => {
       if (window.location.hash !== `#${HASH_INSCRICAO_LIVE}`) return
-      document.getElementById(ID_LIVE)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (evento) document.getElementById(ID_LIVE)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       const faseAgora = inicio !== null ? faseDaLive(Date.now(), inicio, duracao) : 'antes'
       if (faseAgora !== 'depois') setModalAberto(true)
     }
