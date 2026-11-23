@@ -8,6 +8,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="google" content="notranslate" />
     <meta name="theme-color" content="#07090d" />
+    <!-- Link com #âncora vindo de fora (Story da live → #lancamento): sem isto
+         o scroll-behavior: smooth do CSS faz o navegador ROLAR a página toda
+         até o bloco, e parece bug. Desliga o smooth antes do primeiro quadro;
+         src/v4/ancoraInicial.ts religa depois de posicionar. -->
+    <script>if (location.hash.length > 1) document.documentElement.style.scrollBehavior = 'auto'</script>
     <title>Solar Buy-Side — Manual de Compra de Sistema Solar Fotovoltaico</title>
 
     <!-- Fonts: uma folha só, buscada já no parse do HTML.

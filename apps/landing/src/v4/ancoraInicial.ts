@@ -33,6 +33,8 @@ export function manterAncoraInicial(): () => void {
     observer.disconnect()
     eventos.forEach((e) => window.removeEventListener(e, encerrar))
     window.clearTimeout(timer)
+    // index.html desligou o smooth para o pulo inicial; os botões voltam a rolar suave.
+    document.documentElement.style.scrollBehavior = ''
   }
   eventos.forEach((e) => window.addEventListener(e, encerrar, { passive: true }))
   const timer = window.setTimeout(encerrar, LIMITE_MS)
