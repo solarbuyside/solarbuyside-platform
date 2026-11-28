@@ -108,6 +108,29 @@
     </script>
 
     <!--
+      Microsoft Clarity (projeto zksvhuo0l4): mapa de calor e gravação de
+      sessão, para ver até onde o visitante desce na página e onde desiste.
+      Mesma regra do gtag.js: só no domínio real (o prerender e o dev não
+      viram sessão) e só na ociosidade depois do load, fora da janela do LCP.
+      A fila clarity() fica síncrona para nenhuma chamada se perder.
+    -->
+    <script>
+      if (location.hostname === 'solarbuyside.com.br' || location.hostname === 'www.solarbuyside.com.br') {
+        window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments) }
+        addEventListener('load', function () {
+          var carregar = function () {
+            var s = document.createElement('script')
+            s.async = true
+            s.src = 'https://www.clarity.ms/tag/zksvhuo0l4'
+            document.head.appendChild(s)
+          }
+          if (window.requestIdleCallback) requestIdleCallback(carregar, { timeout: 4000 })
+          else setTimeout(carregar, 1500)
+        })
+      }
+    </script>
+
+    <!--
       Chat do site do Dialogon (atendimento com IA, cai no Inbox da Solar
       Buy-Side). Mesma regra do gtag.js: entra na ociosidade depois do load,
       para não disputar LCP com o hero. A chave é pública (vai no HTML de
