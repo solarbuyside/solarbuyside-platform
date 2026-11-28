@@ -219,6 +219,39 @@ export const privacySections: LegalSection[] = [
     ],
   },
   {
+    heading: 'Ferramentas de medição e de publicidade',
+    paragraphs: [
+      <>
+        Para entender como a Landing Page é usada e melhorar a experiência de navegação, utilizamos ferramentas de terceiros que coletam dados de uso por meio
+        de cookies e tecnologias semelhantes:
+      </>,
+    ],
+    list: [
+      <>
+        <span className="font-semibold">Google Analytics (Google):</span> mede visitas, origem do acesso, páginas e seções vistas e tempo de navegação, de forma
+        estatística.
+      </>,
+      <>
+        <span className="font-semibold">Microsoft Clarity (Microsoft):</span> registra de forma anônima cliques, rolagem e movimentos na página, gerando mapas de
+        calor e reproduções da navegação. Campos de formulário são mascarados e o conteúdo digitado não é gravado.
+      </>,
+      <>
+        <span className="font-semibold">Pixel da Meta (Facebook e Instagram):</span> quando ativado, permite medir o resultado de anúncios e exibir anúncios da
+        Solar Buy-Side, no Facebook e no Instagram, a quem já visitou a Landing Page. A Meta associa essas informações à conta do usuário nas suas plataformas,
+        conforme a política de privacidade dela; nós não recebemos dados que identifiquem o visitante.
+      </>,
+    ],
+  },
+  {
+    paragraphs: [
+      <>
+        Essas ferramentas não nos fornecem nome, telefone ou e-mail do visitante. Esses dados só são tratados quando você os informa voluntariamente, por exemplo
+        ao preencher um formulário. Você pode bloquear ou apagar esses cookies nas configurações do seu navegador, conforme indicado acima, e consultar as
+        políticas de privacidade do Google, da Microsoft e da Meta para saber mais sobre o tratamento feito por elas.
+      </>,
+    ],
+  },
+  {
     heading: 'Direitos do Usuário',
     paragraphs: [
       <>
