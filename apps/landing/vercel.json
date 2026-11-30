@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
+      "source": "/live",
+      "destination": "https://solarbuyside.com.br/#inscricao-live",
+      "permanent": false
+    },
+    {
       "source": "/admin/:path*",
       "destination": "https://plataforma.solarbuyside.com.br/admin/landing",
       "permanent": true
