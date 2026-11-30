@@ -7,7 +7,7 @@
       "permanent": false
     },
     {
-      "source": "/inscricao",
+      "source": "/inscricao{-live}?",
       "destination": "/#inscricao-live",
       "permanent": false
     },
