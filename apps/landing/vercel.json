@@ -7,6 +7,11 @@
       "permanent": false
     },
     {
+      "source": "/inscricao",
+      "destination": "/#inscricao-live",
+      "permanent": false
+    },
+    {
       "source": "/admin/:path*",
       "destination": "https://plataforma.solarbuyside.com.br/admin/landing",
       "permanent": true
