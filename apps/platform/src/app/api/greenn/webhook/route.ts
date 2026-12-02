@@ -129,6 +129,14 @@ export async function POST(req: NextRequest) {
     console.error("[greenn] log event falhou:", e instanceof Error ? e.message : e);
   }
 
+  // Retenção: eventos da Greenn com mais de 12 meses saem do banco.
+  try {
+    const limite = new Date(Date.now() - 365 * 86_400_000).toISOString();
+    await createAdminClient().from("greenn_events").delete().lt("created_at", limite);
+  } catch {
+    // faxina best-effort
+  }
+
   if (!email) {
     console.error("[greenn] webhook sem email — evento:", eventName, "status:", normalized);
     // 200 para não disparar retries; nada a fazer sem e-mail.

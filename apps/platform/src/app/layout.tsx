@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Outfit } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -22,11 +23,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Torna toda página dinâmica: cada resposta sai com os scripts do Next
+  // marcados com o nonce da CSP daquele request (proxy.ts). Os scripts que
+  // eles injetam (Analytics/SpeedInsights) passam pelo 'strict-dynamic'.
+  await headers();
   return (
     <html
       lang="pt-BR"

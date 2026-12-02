@@ -21,9 +21,48 @@ const protectedApiPrefixes = ["/api/manual", "/api/admin"];
 // middleware mandaria pro /dashboard e o usuário nunca criaria senha.)
 const authPrefixes = ["/login", "/cadastro", "/reset-password"];
 
+/**
+ * Content-Security-Policy com nonce por request. O Next lê o nonce do
+ * cabeçalho CSP do request e o aplica nos próprios scripts; com
+ * 'strict-dynamic', script inline sem nonce e handlers `on*=` são bloqueados —
+ * mesmo que um texto com HTML escape da sanitização, ele não executa.
+ */
+function buildCsp(nonce: string, supabaseUrl: string): string {
+  const supabase = new URL(supabaseUrl).origin;
+  const supabaseWs = supabase.replace(/^https:/, "wss:");
+  const dev = process.env.NODE_ENV !== "production";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${supabase} ${supabaseWs} https://vitals.vercel-insights.com`,
+    "worker-src 'self' blob:",
+    "frame-src https://solarbuyside.com.br https://www.solarbuyside.com.br",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
+}
+
 export async function proxy(request: NextRequest) {
   const { url, publishableKey } = getPublicSupabaseConfig();
-  let response = NextResponse.next({ request });
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildCsp(nonce, url);
+
+  // O request segue com o nonce/CSP (o Next usa para marcar os scripts dele).
+  const nextWithCsp = () => {
+    const headers = new Headers(request.headers);
+    headers.set("x-nonce", nonce);
+    headers.set("Content-Security-Policy", csp);
+    const res = NextResponse.next({ request: { headers } });
+    res.headers.set("Content-Security-Policy", csp);
+    return res;
+  };
+
+  let response = nextWithCsp();
 
   const supabase = createServerClient(url, publishableKey, {
     cookies: {
@@ -35,7 +74,7 @@ export async function proxy(request: NextRequest) {
           request.cookies.set(name, value);
         });
 
-        response = NextResponse.next({ request });
+        response = nextWithCsp();
 
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);

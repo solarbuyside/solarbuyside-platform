@@ -130,6 +130,27 @@ export async function submitSharedResponse(
   const target = await resolveShareToken(token);
   if (!target) throw new Error("Link inválido ou expirado.");
 
+  // Avaliação concluída ou dono sem acesso (bloqueado/expirado): o link não
+  // grava mais nada.
+  const adminCheck = createAdminClient();
+  const { data: comp } = await adminCheck
+    .from("comparisons")
+    .select("status,owner_id")
+    .eq("id", target.comparisonId)
+    .maybeSingle();
+  if (!comp || comp.status === "completed") throw new Error("Esta avaliação já foi encerrada.");
+  const { data: owner } = await adminCheck
+    .from("profiles")
+    .select("blocked_at,access_expires_at")
+    .eq("id", comp.owner_id)
+    .maybeSingle();
+  if (
+    owner?.blocked_at ||
+    (owner?.access_expires_at && new Date(owner.access_expires_at).getTime() < Date.now())
+  ) {
+    throw new Error("Link inválido ou expirado.");
+  }
+
   // Formulário público: limite de envios por link.
   if (!(await takeRateLimit(`share-submit:${target.competitorId}`, 3600, 30))) {
     throw new Error("Muitos envios em pouco tempo. Tente novamente mais tarde.");
@@ -172,6 +193,25 @@ export async function submitSharedResponse(
   await admin.from("comparison_events").insert({
     comparison_id: target.comparisonId,
     event_type: "competitor.shared_response_submitted",
-    payload: { competitorId: target.competitorId },
+    payload: {
+      competitorId: target.competitorId,
+      // Quais campos o fornecedor alterou (antes → depois), para auditoria.
+      changes: diffFields(
+        { ...target.technical, ...target.financial } as Record<string, unknown>,
+        { ...parsedTechnical, ...parsedFinancial } as Record<string, unknown>,
+      ),
+    },
   });
+}
+
+/** Campos alterados pelo fornecedor (só os que mudaram), com valor antes/depois. */
+function diffFields(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const out: Record<string, { antes: unknown; depois: unknown }> = {};
+  for (const key of Object.keys(after)) {
+    if (/Score$|^viabilityConfidence$/.test(key)) continue;
+    const a = before[key] ?? null;
+    const b = after[key] ?? null;
+    if (JSON.stringify(a) !== JSON.stringify(b)) out[key] = { antes: a, depois: b };
+  }
+  return JSON.parse(JSON.stringify(out));
 }
