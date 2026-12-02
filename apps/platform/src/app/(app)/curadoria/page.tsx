@@ -3,7 +3,9 @@ import { ShieldCheck } from "lucide-react";
 import { listContractReviews } from "@/lib/contracts/repository";
 import { CuradoriaClient, type SavedReview } from "./curadoria-client";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function CuradoriaPage() {
+  await requirePageAccess();
   const saved = await listContractReviews().catch(() => []);
   const initialReviews: SavedReview[] = saved.map((r) => ({
     id: r.id,

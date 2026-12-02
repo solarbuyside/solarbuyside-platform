@@ -5,6 +5,7 @@ import { ArrowLeft, ShoppingCart, RotateCcw, AlertTriangle, TrendingUp } from "l
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getSalesOverview } from "@/lib/greenn/sales";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 function fmtDate(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -19,6 +20,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 };
 
 export default async function AdminVendasPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

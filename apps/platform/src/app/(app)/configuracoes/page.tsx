@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, getProfileDetails } from "@/lib/auth/current-user";
 import { SettingsForm } from "./settings-form";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function ConfiguracoesPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

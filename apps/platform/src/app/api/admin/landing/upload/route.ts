@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getAppAccessStatus, getCurrentUser } from "@/lib/auth/current-user";
 import { uploadLandingImage, MAX_IMAGE_BYTES } from "@/lib/landing/images";
 
 /**
@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
+  if (!user?.isAdmin || (await getAppAccessStatus()) !== "ok") {
     return NextResponse.json({ error: "Não autorizado." }, { status: 403 });
   }
 

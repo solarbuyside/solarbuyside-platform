@@ -1,18 +1,47 @@
 import type { ManualIndex } from "@/app/(app)/manual/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { flattenTocForSearch } from "./manual-toc";
-// Fora de public/ de propósito: tem o texto de todas as páginas do Manual, que
-// é conteúdo pago. Importado no servidor, nunca servido como arquivo.
-import indiceDoManual from "../../../conteudo/manual-index.json";
 
 export type ManualChapter = { title: string; page: number };
 
-let cached: ManualIndex | null | undefined;
+/**
+ * O índice do Manual (texto integral por página) é conteúdo pago: mora no
+ * bucket PRIVADO "manuais" do Supabase, ao lado do PDF — nunca no repositório
+ * (que é público) nem em public/. Lido só no servidor, com cache em memória.
+ * Gerar/atualizar: `node scripts/build-manual-index.mjs <pdf>` e subir o JSON.
+ */
+const BUCKET = "manuais";
+const ARQUIVO_INDICE = "manual-index.json";
+const CACHE_MS = 60 * 60 * 1000;
 
-/** O índice do Manual (texto por página), embutido no código do servidor. */
+let cached: { value: ManualIndex | null; at: number } | null = null;
+let inflight: Promise<ManualIndex | null> | null = null;
+
+async function fetchManualIndex(): Promise<ManualIndex | null> {
+  try {
+    const { data, error } = await createAdminClient().storage.from(BUCKET).download(ARQUIVO_INDICE);
+    if (error || !data) {
+      console.error("[manual] índice indisponível:", error?.message);
+      return null;
+    }
+    return JSON.parse(await data.text()) as ManualIndex;
+  } catch (err) {
+    console.error("[manual] falha ao ler o índice:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** O índice do Manual (texto por página), lido do bucket privado. */
 export async function loadManualIndex(): Promise<ManualIndex | null> {
-  if (cached !== undefined) return cached;
-  cached = indiceDoManual as unknown as ManualIndex;
-  return cached;
+  if (cached && cached.value && Date.now() - cached.at < CACHE_MS) return cached.value;
+  if (!inflight) {
+    inflight = fetchManualIndex().finally(() => {
+      inflight = null;
+    });
+  }
+  const value = await inflight;
+  cached = { value, at: Date.now() };
+  return value;
 }
 
 /**

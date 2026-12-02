@@ -5,6 +5,7 @@ import { COURSE, TOTAL_LESSONS } from "@/domain/course/content";
 import { getCompletedLessons } from "@/lib/course/progress";
 import { Badge } from "@/components/ui/badge";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 const LEVEL_VARIANT: Record<string, "emerald" | "orange" | "secondary"> = {
   Iniciante: "emerald",
   Intermediário: "orange",
@@ -12,6 +13,7 @@ const LEVEL_VARIANT: Record<string, "emerald" | "orange" | "secondary"> = {
 };
 
 export default async function CursoPage() {
+  await requirePageAccess();
   const completed = await getCompletedLessons().catch(() => new Set<string>());
   const doneCount = completed.size;
   const pct = TOTAL_LESSONS > 0 ? Math.round((doneCount / TOTAL_LESSONS) * 100) : 0;

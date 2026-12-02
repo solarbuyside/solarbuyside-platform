@@ -43,65 +43,27 @@ export function getSupabaseSecretKey() {
 export type StaffRole = "admin" | "writer";
 
 /**
- * Equipe interna PADRÃO (e-mail → papel). Desde a migration 0028 o papel de
- * verdade vem da tabela user_roles (o Francis troca pelo /admin/usuarios);
- * este mapa só vale para quem ainda não tem papel salvo no banco, e para as
- * contas protegidas (sempre). Ver src/lib/auth/roles.ts. Pode ser
- * estendido/ajustado via env STAFF_ROLES="email:admin,email:writer".
+ * Papéis vêm SÓ da tabela user_roles (gravada pelo /admin/usuarios e pela
+ * migration 0030, que semeou a equipe atual por id). Nada de papel derivado
+ * de e-mail: o claim de e-mail do JWT pode ser trocado/registrado pelo próprio
+ * usuário, então ele nunca decide permissão.
+ *
+ * Contas protegidas (por ID de auth.users, não por e-mail): o papel delas é
+ * fixo e ninguém pelo painel troca o papel, bloqueia ou remove. É a conta do
+ * desenvolvedor, que precisa continuar entrando no painel aconteça o que
+ * acontecer com os outros papéis.
  */
-const DEFAULT_STAFF_ROLES: Record<string, StaffRole> = {
-  "francis_poloni@yahoo.com.br": "admin",
-  "contato@buyside.com.br": "admin",
-  "gab.feelix@gmail.com": "writer",
+const PROTECTED_ACCOUNTS: Readonly<Record<string, StaffRole>> = {
+  "aa7a61df-92c6-4c74-bb70-675c91e9cd10": "writer",
 };
 
-function parseStaffRolesEnv(): Record<string, StaffRole> {
-  const raw = cleanEnv(process.env.STAFF_ROLES);
-  if (!raw) return {};
-  const out: Record<string, StaffRole> = {};
-  for (const pair of raw.split(",")) {
-    const [email, role] = pair.split(":").map((s) => s?.trim().toLowerCase());
-    if (email && (role === "admin" || role === "writer")) out[email] = role;
-  }
-  return out;
+export function isProtectedAccount(userId: string | null | undefined): boolean {
+  return Boolean(userId && PROTECTED_ACCOUNTS[userId]);
 }
 
-/**
- * Contas protegidas: o papel delas é SEMPRE o do mapa acima (a tabela
- * user_roles é ignorada) e ninguém pelo painel consegue trocar o papel,
- * bloquear ou remover. É a conta do desenvolvedor, que precisa continuar
- * entrando no painel aconteça o que acontecer com os outros papéis.
- */
-const PROTECTED_ACCOUNTS: readonly string[] = ["gab.feelix@gmail.com"];
-
-export function isProtectedAccount(email: string | null | undefined): boolean {
-  if (!email) return false;
-  return PROTECTED_ACCOUNTS.includes(email.trim().toLowerCase());
-}
-
-/** Mapa efetivo de staff (defaults sobrescritos pelo env STAFF_ROLES). */
-export function getStaffRoles(): Record<string, StaffRole> {
-  return { ...DEFAULT_STAFF_ROLES, ...parseStaffRolesEnv() };
-}
-
-/** Papel de staff do e-mail ("admin"/"writer") ou null se não for da equipe. */
-export function staffRoleForEmail(email: string | null | undefined): StaffRole | null {
-  if (!email) return null;
-  return getStaffRoles()[email.trim().toLowerCase()] ?? null;
-}
-
-export function getAdminEmails() {
-  const raw = cleanEnv(process.env.ADMIN_EMAILS);
-  const fromEnv = raw
-    ? raw.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean)
-    : [];
-  // Todo staff (admin + writer) tem acesso ao painel; soma com o que vier do env.
-  return Array.from(new Set([...Object.keys(getStaffRoles()), ...fromEnv]));
-}
-
-export function isAdminEmail(email: string | null | undefined) {
-  if (!email) return false;
-  return getAdminEmails().includes(email.trim().toLowerCase());
+/** Papel fixo da conta protegida, ou null se a conta não é protegida. */
+export function protectedRoleForId(userId: string | null | undefined): StaffRole | null {
+  return (userId && PROTECTED_ACCOUNTS[userId]) || null;
 }
 
 /**

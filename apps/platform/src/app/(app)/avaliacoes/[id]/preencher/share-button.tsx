@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Share2, Copy, Check, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createShareLinkAction } from "./actions";
+import { createShareLinkAction, revokeShareLinkAction } from "./actions";
 
 export function ShareButton({
   comparisonId,
@@ -30,6 +30,20 @@ export function ShareButton({
       setLink(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao gerar link.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function revoke() {
+    setLoading(true);
+    setError(null);
+    try {
+      await revokeShareLinkAction(comparisonId, competitorId);
+      setLink(null);
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao revogar o link.");
     } finally {
       setLoading(false);
     }
@@ -85,7 +99,8 @@ export function ShareButton({
 
             <p className="mb-4 text-xs leading-relaxed text-slate-500">
               Envie este link para o vendedor preencher os dados <strong>técnicos e financeiros</strong> da
-              proposta. Ele não precisa de conta e não vê notas nem outros fornecedores.
+              proposta. Ele não precisa de conta e não vê notas nem outros fornecedores. O link vale por 30
+              dias e pode ser revogado a qualquer momento.
             </p>
 
             {loading ? (
@@ -119,6 +134,15 @@ export function ShareButton({
                 </button>
               </div>
             ) : null}
+
+            {link && !loading && (
+              <button
+                onClick={revoke}
+                className="mt-3 text-xs font-semibold text-slate-500 underline-offset-2 transition-colors hover:text-destructive hover:underline"
+              >
+                Revogar este link
+              </button>
+            )}
           </div>
         </div>
       )}

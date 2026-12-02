@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatCurrencyBRL } from "@/lib/utils";
 import { ManualHomeCard } from "./manual-home-card";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 const STATUS: Record<string, { label: string; variant: "orange" | "emerald" | "secondary" }> = {
   draft: { label: "Rascunho", variant: "orange" },
   ready_for_review: { label: "Em revisão", variant: "orange" },
@@ -31,6 +32,7 @@ function firstNameFrom(fullName: string | null, email: string | null) {
 }
 
 export default async function DashboardPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   const firstName = firstNameFrom(user?.fullName ?? null, user?.email ?? null);
   const [overview, manualIndex] = await Promise.all([getHomeOverview(firstName), loadManualIndex()]);

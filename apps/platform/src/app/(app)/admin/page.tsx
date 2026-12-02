@@ -7,7 +7,9 @@ import { getAdminOverview } from "@/lib/admin/overview";
 import { getSalesOverview } from "@/lib/greenn/sales";
 import { AdminDashboard } from "./admin-dashboard";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function AdminPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

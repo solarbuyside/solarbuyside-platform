@@ -6,7 +6,9 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { listManagedUsers } from "@/lib/admin/users";
 import { UsersManager } from "./users-manager";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function AdminUsersPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getCurrentUser, type CurrentUser } from "@/lib/auth/current-user";
+import { getAppAccessStatus, getCurrentUser, type CurrentUser } from "@/lib/auth/current-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getManagedUserById } from "@/lib/admin/users";
-import { getAppUrl, isProtectedAccount } from "@/lib/env";
+import { getAppUrl } from "@/lib/env";
 import {
   ROLE_LABELS,
   createRoleError,
@@ -30,10 +30,16 @@ export type CreateUserResult =
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Quem chama é da equipe (admin ou editor)? Devolve o usuário ou null. */
+/**
+ * Quem chama é da equipe (admin ou editor) e está com acesso liberado?
+ * Equipe bloqueada já perde o papel no getCurrentUser; o status do banco
+ * confirma (bloqueio é checado antes do papel). Devolve o usuário ou null.
+ */
 async function getStaff(): Promise<CurrentUser | null> {
   const user = await getCurrentUser();
-  return user?.isAdmin ? user : null;
+  if (!user?.isAdmin) return null;
+  if ((await getAppAccessStatus()) !== "ok") return null;
+  return user;
 }
 
 function refresh() {
@@ -66,7 +72,6 @@ export async function createUserAction(input: {
   if (!isUserRole(role)) return { ok: false, error: "Escolha um papel válido." };
   const roleError = createRoleError(actor.role, role);
   if (roleError) return { ok: false, error: roleError };
-  if (isProtectedAccount(email)) return { ok: false, error: "Esta conta é protegida." };
 
   const admin = createAdminClient();
 
@@ -103,14 +108,15 @@ export async function createUserAction(input: {
     return { ok: false, error: `Não foi possível salvar o papel: ${roleErr.message}` };
   }
 
-  // O perfil nasce pelo trigger do auth.users. A senha já foi definida pelo
-  // admin, então não força a tela de "crie sua senha" no 1º acesso. Sem
-  // validade de acesso (conta manual, igual às contas antigas).
+  // O perfil nasce pelo trigger do auth.users. A senha enviada por e-mail é
+  // PROVISÓRIA (escolhida por outra pessoa): password_set_at fica nulo, e o
+  // comprador é obrigado a criar a própria senha no 1º acesso (depois do 2FA).
+  // Sem validade de acesso (conta manual, igual às contas antigas).
   await admin
     .from("profiles")
     .update({
       full_name: fullName,
-      password_set_at: new Date().toISOString(),
+      password_set_at: null,
       access_source: "admin",
       updated_at: new Date().toISOString(),
     })
@@ -140,13 +146,20 @@ export async function updateUserProfileAction(
 
   const admin = createAdminClient();
 
+  // Mesma regra de bloquear/remover: editor não mexe em administrador nem na
+  // conta protegida (a própria conta pode editar os dados).
+  const target = await getManagedUserById(userId);
+  if (!target) return { ok: false, error: "Usuário não encontrado." };
+  if (actor.id !== userId) {
+    const denied = manageTargetError(actor, target);
+    if (denied) return { ok: false, error: denied };
+  }
+
   // Troca de papel (só se veio e mudou): checa a permissão antes de gravar
   // qualquer coisa, para não salvar metade.
   let nextRole: UserRole | null = null;
   if (data.role !== undefined) {
     if (!isUserRole(data.role)) return { ok: false, error: "Papel inválido." };
-    const target = await getManagedUserById(userId);
-    if (!target) return { ok: false, error: "Usuário não encontrado." };
     if (target.role !== data.role) {
       const err = roleChangeError(actor, target, data.role);
       if (err) return { ok: false, error: err };
@@ -202,6 +215,15 @@ export async function setUserBlockedAction(userId: string, blocked: boolean): Pr
     })
     .eq("id", userId);
   if (error) return { ok: false, error: `Falha ao atualizar acesso: ${error.message}` };
+
+  // Bloqueio vale na hora também no Auth: bane a conta (não renova sessão nem
+  // entra de novo) e derruba o 2FA das sessões abertas. Desbloquear tira o ban.
+  const { error: banErr } = await admin.auth.admin.updateUserById(userId, {
+    ban_duration: blocked ? "876000h" : "none",
+  });
+  if (blocked) await admin.from("session_2fa").delete().eq("user_id", userId);
+  if (banErr) return { ok: false, error: `Bloqueado no app, mas não no login: ${banErr.message}` };
+
   refresh();
   return { ok: true };
 }
@@ -237,9 +259,10 @@ export async function resendAccessAction(userId: string): Promise<ResendAccessRe
   const { error } = await admin.auth.admin.updateUserById(userId, { password });
   if (error) return { ok: false, error: `Não foi possível gerar a nova senha: ${error.message}` };
 
+  // Senha provisória: obriga a pessoa a criar a própria no próximo acesso.
   await admin
     .from("profiles")
-    .update({ password_set_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .update({ password_set_at: null, updated_at: new Date().toISOString() })
     .eq("id", userId);
 
   const mail = await sendNewAccountEmail({

@@ -341,6 +341,11 @@ create policy "profiles_update_own"
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
 
+-- O usuário só grava os campos de perfil que o app expõe; bloqueio, validade,
+-- origem do acesso, pedido, e-mail e senha só pelo servidor (service role).
+revoke update on table public.profiles from authenticated, anon;
+grant update (full_name, phone, company_name, onboarded_at) on table public.profiles to authenticated;
+
 drop policy if exists "comparisons_owner_all" on public.comparisons;
 create policy "comparisons_owner_all"
   on public.comparisons for all

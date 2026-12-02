@@ -5,6 +5,7 @@ import { ArrowLeft, BarChart3, MousePointerClick, Users, Percent, Eye } from "lu
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getLandingFunnel } from "@/lib/landing/funnel";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export const dynamic = "force-dynamic";
 
 const PERIODOS = [7, 30, 90] as const;
@@ -14,6 +15,7 @@ export default async function FunilLandingPage({
 }: {
   searchParams: Promise<{ dias?: string }>;
 }) {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

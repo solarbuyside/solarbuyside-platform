@@ -4,6 +4,7 @@ import { Calendar, ExternalLink, FilePlus2, MessageSquareReply, Activity, Histor
 import { listActivityHistory, type ActivityItem } from "@/lib/comparisons/repository";
 import { getCurrentUser } from "@/lib/auth/current-user";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 type EventStyle = {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -64,6 +65,7 @@ function relative(iso: string) {
 }
 
 export default async function HistoricoPage() {
+  await requirePageAccess();
   const [items, user] = await Promise.all([listActivityHistory(), getCurrentUser()]);
   const executor = user?.fullName ?? user?.email ?? "Você";
 

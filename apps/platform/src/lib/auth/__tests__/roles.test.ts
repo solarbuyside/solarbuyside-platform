@@ -8,7 +8,8 @@ import {
   type RoleActor,
   type RoleTarget,
 } from "../roles";
-import { defaultRoleForEmail, resolveRole } from "../role-resolution";
+import { resolveRole } from "../role-resolution";
+import { safeNextPath } from "../safe-next";
 import { generatePassword, validatePassword } from "../password-rules";
 import { buildNewAccountEmail } from "../../email/brevo";
 
@@ -23,22 +24,37 @@ const t = (id: string, role: RoleTarget["role"], isProtected = false): RoleTarge
 });
 
 describe("resolução do papel", () => {
-  it("papel salvo no banco vence o padrão do código", () => {
-    expect(resolveRole("francis_poloni@yahoo.com.br", "user")).toBe("user");
-    expect(resolveRole("alguem@empresa.com", "writer")).toBe("writer");
+  const PROTEGIDA = "aa7a61df-92c6-4c74-bb70-675c91e9cd10";
+
+  it("o papel vem só do banco (user_roles)", () => {
+    expect(resolveRole("qualquer-id", "admin")).toBe("admin");
+    expect(resolveRole("qualquer-id", "writer")).toBe("writer");
+    expect(resolveRole("qualquer-id", "user")).toBe("user");
   });
 
-  it("sem papel salvo vale o mapa de staff, e o resto é comprador", () => {
-    expect(resolveRole("francis_poloni@yahoo.com.br", null)).toBe("admin");
-    expect(resolveRole("alguem@empresa.com", null)).toBe("user");
+  it("sem papel salvo é comprador — e-mail nunca decide papel", () => {
+    expect(resolveRole("qualquer-id", null)).toBe("user");
     expect(resolveRole(null, null)).toBe("user");
   });
 
-  it("a conta do Gabriel ignora o banco e fica sempre no papel do código", () => {
-    const fixed = defaultRoleForEmail("gab.feelix@gmail.com");
-    expect(fixed).not.toBe("user");
-    expect(resolveRole("gab.feelix@gmail.com", "user")).toBe(fixed);
-    expect(resolveRole("  GAB.FEELIX@gmail.com ", "admin")).toBe(fixed);
+  it("a conta protegida (por id) ignora o banco e fica no papel fixo", () => {
+    expect(resolveRole(PROTEGIDA, "user")).toBe("writer");
+    expect(resolveRole(PROTEGIDA, "admin")).toBe("writer");
+  });
+});
+
+describe("destino pós-login", () => {
+  it("aceita caminhos internos", () => {
+    expect(safeNextPath("/dashboard")).toBe("/dashboard");
+    expect(safeNextPath("/avaliacoes/1?x=2")).toBe("/avaliacoes/1?x=2");
+  });
+
+  it("barra redirecionamento para outro domínio", () => {
+    expect(safeNextPath("//evil.com")).toBe("/dashboard");
+    expect(safeNextPath("/\\evil.com")).toBe("/dashboard");
+    expect(safeNextPath("/\t/evil.com")).toBe("/dashboard");
+    expect(safeNextPath("https://evil.com")).toBe("/dashboard");
+    expect(safeNextPath("")).toBe("/dashboard");
   });
 });
 

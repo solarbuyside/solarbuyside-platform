@@ -25,7 +25,7 @@ export async function getStoredRolesById(): Promise<Map<string, UserRole>> {
 }
 
 /** Papel efetivo de um usuário pelo id (consulta o banco com a service key). */
-export async function resolveRoleById(userId: string, email: string | null): Promise<UserRole> {
+export async function resolveRoleById(userId: string): Promise<UserRole> {
   try {
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -34,8 +34,8 @@ export async function resolveRoleById(userId: string, email: string | null): Pro
       .eq("user_id", userId)
       .maybeSingle();
     const stored = !error && isUserRole(data?.role) ? data.role : null;
-    return resolveRole(email, stored);
+    return resolveRole(userId, stored);
   } catch {
-    return resolveRole(email, null);
+    return resolveRole(userId, null);
   }
 }

@@ -77,17 +77,33 @@ export function usePromocao() {
     return () => window.clearTimeout(timer)
   }, [inicio, fim, horasCampo])
 
-  /* Sem o link do checkout com desconto a promoção NÃO entra: a página
-     anunciaria R$ 597,75 e o botão levaria ao checkout de R$ 797,00. O admin
-     avisa quando o link falta (card "Promoção de lançamento"). */
-  const linkPromo = txt('checkoutUrl')
+  /* O link do checkout com cupom NÃO vem do banco público: o servidor só o
+     entrega dentro da janela (relógio do servidor, /api/promo/link). Sem o
+     link a promoção NÃO entra: a página anunciaria R$ 597,75 e o botão
+     levaria ao checkout de R$ 797,00. Na prévia o botão leva sempre ao
+     checkout normal (a prévia não vende com desconto). */
   const previa = fimPrevia !== null
+  const temCheckout = txt('temCheckout') === '1'
+  const [linkPromo, setLinkPromo] = useState<string | null>(null)
+  useEffect(() => {
+    if (previa || fase !== 'ativa' || !temCheckout) return
+    let cancelado = false
+    fetch('/api/promo/link', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { url: null }))
+      .then((j: { url?: string | null }) => {
+        if (!cancelado) setLinkPromo(typeof j.url === 'string' && j.url ? j.url : null)
+      })
+      .catch(() => {})
+    return () => {
+      cancelado = true
+    }
+  }, [previa, fase, temCheckout])
   const ativa = !preLancamento && fase === 'ativa' && (previa || Boolean(linkPromo))
   return {
     ativa,
     fim: fimPrevia ?? fim,
     txt,
     /** Checkout de quem clica em comprar: o da promoção enquanto ela vale, se houver um. */
-    linkCompra: (ativa && linkPromo) || globalSettings.purchaseLink,
+    linkCompra: (ativa && !previa && linkPromo) || globalSettings.purchaseLink,
   }
 }

@@ -10,6 +10,7 @@ import {
 } from "@/lib/comparisons/repository";
 import type { ScoreCategory } from "@/domain/comparisons/types";
 
+import { requireAppAccess } from "@/lib/auth/current-user";
 function revalidate(comparisonId: string) {
   revalidatePath(`/avaliacoes/${comparisonId}/comparativo`);
   revalidatePath(`/avaliacoes/${comparisonId}/finalistas`);
@@ -24,6 +25,7 @@ export async function setScoreAction(
   category: ScoreCategory,
   score: number | null,
 ) {
+  await requireAppAccess();
   const normalized =
     typeof score === "number" && Number.isFinite(score)
       ? Math.min(10, Math.max(0, Math.round(score)))
@@ -39,18 +41,21 @@ export async function toggleCriterionAction(
   enabled: boolean,
   weight: number,
 ) {
+  await requireAppAccess();
   const safeWeight = Math.min(10, Math.max(1, Math.round(weight)));
   await saveScoreSetting(comparisonId, criterionKey, enabled, safeWeight);
   revalidate(comparisonId);
 }
 
 export async function setFinalistsAction(comparisonId: string, finalistIds: string[]) {
+  await requireAppAccess();
   await saveSelectedFinalists(comparisonId, finalistIds);
   revalidate(comparisonId);
 }
 
 /** Define o modo de pontuação da avaliação (automático ou manual). */
 export async function setScoringModeAction(comparisonId: string, mode: "auto" | "manual") {
+  await requireAppAccess();
   await saveScoringMode(comparisonId, mode);
   revalidate(comparisonId);
 }

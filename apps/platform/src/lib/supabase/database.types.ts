@@ -135,6 +135,42 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["login_2fa_codes"]["Insert"]>;
         Relationships: [];
       };
+      greenn_orders: {
+        Row: {
+          order_id: string;
+          user_id: string;
+          status: "paid" | "refunded" | "chargedback";
+          updated_at: string;
+        };
+        Insert: {
+          order_id: string;
+          user_id: string;
+          status: "paid" | "refunded" | "chargedback";
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["greenn_orders"]["Insert"]>;
+        Relationships: [];
+      };
+      landing_secrets: {
+        Row: { key: string; value: string; updated_at: string };
+        Insert: { key: string; value: string; updated_at?: string };
+        Update: Partial<Database["public"]["Tables"]["landing_secrets"]["Insert"]>;
+        Relationships: [];
+      };
+      session_2fa: {
+        Row: {
+          session_id: string;
+          user_id: string;
+          verified_at: string;
+        };
+        Insert: {
+          session_id: string;
+          user_id: string;
+          verified_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["session_2fa"]["Insert"]>;
+        Relationships: [];
+      };
       user_roles: {
         Row: {
           user_id: string;
@@ -235,6 +271,7 @@ export type Database = {
           notes: string | null;
           share_token: string | null;
           share_enabled: boolean;
+          share_token_expires_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -247,6 +284,7 @@ export type Database = {
           notes?: string | null;
           share_token?: string | null;
           share_enabled?: boolean;
+          share_token_expires_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -566,3 +604,13 @@ export type Database = {
     CompositeTypes: Record<string, never>;
   };
 };
+
+/** Retorno de public.app_access_status() (migration 0030). */
+export type AppAccessStatus =
+  | "anon"
+  | "blocked"
+  | "no_access"
+  | "expired"
+  | "needs_2fa"
+  | "needs_password"
+  | "ok";

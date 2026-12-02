@@ -39,7 +39,7 @@ export function RichTextEditor({
   // Define o HTML inicial uma vez (uncontrolled) — evita o cursor pular a cada tecla.
   React.useEffect(() => {
     const el = ref.current;
-    if (el && el.innerHTML !== value) el.innerHTML = value || "";
+    if (el && el.innerHTML !== value) el.innerHTML = sanitizeCmsHtml(value || "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

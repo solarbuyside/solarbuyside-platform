@@ -13,6 +13,9 @@ const protectedPrefixes = [
   "/configuracoes",
   "/admin",
 ];
+// Rotas de API que entregam conteúdo pago ou dados do painel: mesmas regras,
+// mas respondem 401/403 em JSON em vez de redirecionar.
+const protectedApiPrefixes = ["/api/manual", "/api/admin"];
 // /update-password NÃO entra aqui: a sessão de recovery/1º acesso é autenticada
 // e PRECISA acessar essa tela pra criar/redefinir a senha. (Se entrasse, o
 // middleware mandaria pro /dashboard e o usuário nunca criaria senha.)
@@ -46,16 +49,48 @@ export async function proxy(request: NextRequest) {
   });
 
   const pathname = request.nextUrl.pathname;
-  const isProtectedRoute = protectedPrefixes.some((prefix) => pathname.startsWith(prefix));
+  const isProtectedApi = protectedApiPrefixes.some((prefix) => pathname.startsWith(prefix));
+  const isProtectedRoute =
+    isProtectedApi || protectedPrefixes.some((prefix) => pathname.startsWith(prefix));
   const isAuthRoute = authPrefixes.some((prefix) => pathname.startsWith(prefix));
   const { data } = await supabase.auth.getClaims();
   const isAuthenticated = Boolean(data?.claims);
+
+  if (isProtectedApi && !isAuthenticated) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
 
   if (isProtectedRoute && !isAuthenticated) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(redirectUrl);
+  }
+
+  // Portão de acesso em TODO request protegido (páginas, navegação RSC,
+  // server actions e rotas) — não só no layout, que uma navegação parcial
+  // pode pular. A regra mora no banco (public.app_access_status): bloqueio,
+  // acesso pago, 2FA desta sessão e senha do 1º acesso.
+  if (isProtectedRoute && isAuthenticated) {
+    const { data: status, error } = await supabase.rpc("app_access_status");
+    const st = error ? "no_access" : (status as string | null) ?? "no_access";
+    if (st !== "ok") {
+      if (isProtectedApi) {
+        return NextResponse.json({ error: "Acesso não liberado.", status: st }, { status: 403 });
+      }
+      const target = request.nextUrl.clone();
+      target.search = "";
+      if (st === "needs_2fa") target.pathname = "/verificar";
+      else if (st === "needs_password") target.pathname = "/update-password";
+      else if (st === "anon") target.pathname = "/login";
+      else {
+        target.pathname = "/acesso-bloqueado";
+        target.searchParams.set("motivo", st === "expired" ? "expired" : "blocked");
+      }
+      const redirect = NextResponse.redirect(target);
+      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+      return redirect;
+    }
   }
 
   if (isAuthRoute && isAuthenticated) {

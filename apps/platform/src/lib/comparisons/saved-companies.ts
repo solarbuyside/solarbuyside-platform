@@ -7,6 +7,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 
+import { requireAppAccess } from "@/lib/auth/current-user";
 export type SavedCompany = {
   id: string;
   companyName: string;
@@ -15,11 +16,11 @@ export type SavedCompany = {
   technical: TechnicalEvaluation;
 };
 
+/** Sessão + portão de acesso (checado no banco): nunca só o layout. */
 async function authedUserId() {
+  const userId = await requireAppAccess();
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  if (error || !data?.claims?.sub) throw new Error("Authentication required.");
-  return { supabase, userId: data.claims.sub };
+  return { supabase, userId };
 }
 
 /** Lists the buyer's saved companies (for reuse when creating evaluations). */

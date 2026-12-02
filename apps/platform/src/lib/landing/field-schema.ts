@@ -1730,7 +1730,11 @@ export function sanitizeCmsHtml(html: string): string {
      frase se perder no salvamento seguinte. */
   const abertos: boolean[] = [];
 
-  return html.replace(/<[^>]+>/g, (tag) => {
+  /* Tokeniza: tags completas (`<...>` sem `<` dentro) passam pelo filtro
+     abaixo; o resto é texto e tem `<`/`>` escapados. Assim uma tag sem `>`
+     (`<img src=x onerror=...`) ou aninhada (`<<img ...>`) vira texto, nunca
+     HTML. */
+  const porTag = (tag: string): string => {
     if (/^<br\s*\/?>$/i.test(tag)) return "<br>";
 
     if (/^<\/span>$/i.test(tag)) {
@@ -1754,7 +1758,16 @@ export function sanitizeCmsHtml(html: string): string {
     // descartada, e o fechamento dela também precisa ser.
     if (/^<span[\s>]/i.test(tag)) abertos.push(false);
     return "";
-  });
+  };
+
+  return html
+    .split(/(<[^<>]+>)/g)
+    .map((part) =>
+      part.startsWith("<") && part.endsWith(">") && part.length > 2
+        ? porTag(part)
+        : part.replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+    )
+    .join("");
 }
 
 /** Monta a frase única (HTML) a partir das chaves fatiadas, p/ exibir na caixa. */

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
 import { getLandingDeployHookUrl } from "@/lib/env";
 
 /**
@@ -143,11 +144,26 @@ export async function publishLanding(): Promise<void> {
     .select("key,value_draft");
   if (globErr) throw new Error(globErr.message);
 
+  // O link do checkout com cupom da promoção NÃO vai para a coluna pública:
+  // fica em landing_secrets e a LP só o recebe, pelo endpoint
+  // /api/promo/link, dentro da janela da promoção (relógio do servidor).
+  const promoSecret: { url: string } = { url: "" };
+  const publicTexts = (r: { section_id: string; texts_draft: unknown }) => {
+    const texts = { ...((r.texts_draft as Record<string, unknown> | null) ?? {}) };
+    if (r.section_id !== "promocao") return texts;
+    const url = typeof texts.checkoutUrl === "string" ? texts.checkoutUrl.trim() : "";
+    delete texts.checkoutUrl;
+    promoSecret.url = url;
+    if (url) texts.temCheckout = "1";
+    else delete texts.temCheckout;
+    return texts;
+  };
+
   const results = await Promise.all([
     ...(secs ?? []).map((r) =>
       admin
         .from("landing_sections")
-        .update({ texts: r.texts_draft ?? {}, images: r.images_draft ?? {}, updated_at: now })
+        .update({ texts: publicTexts(r) as Json, images: r.images_draft ?? {}, updated_at: now })
         .eq("section_id", r.section_id),
     ),
     ...(globs ?? []).map((g) =>
@@ -158,6 +174,13 @@ export async function publishLanding(): Promise<void> {
   // publicação parcial passaria como sucesso.
   const failed = results.map((r) => r.error).filter(Boolean);
   if (failed.length > 0) throw new Error(failed[0]!.message);
+
+  const secret = promoSecret.url
+    ? await admin
+        .from("landing_secrets")
+        .upsert({ key: "promocao.checkoutUrl", value: promoSecret.url, updated_at: now })
+    : await admin.from("landing_secrets").delete().eq("key", "promocao.checkoutUrl");
+  if (secret.error) throw new Error(secret.error.message);
 }
 
 /**

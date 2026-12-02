@@ -16,6 +16,7 @@ import { getComparisonSummary } from "@/lib/comparisons/repository";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 type AvaliacaoPageProps = {
   params: Promise<{
     id: string;
@@ -23,6 +24,7 @@ type AvaliacaoPageProps = {
 };
 
 export default async function AvaliacaoPage({ params }: AvaliacaoPageProps) {
+  await requirePageAccess();
   const { id } = await params;
   const comparison = await getComparisonSummary(id).catch(() => null);
 

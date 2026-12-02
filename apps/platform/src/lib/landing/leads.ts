@@ -62,8 +62,8 @@ export async function getLeadsOverview(): Promise<LeadsOverview> {
     liveCount: liveHead.count ?? 0,
     newsletter: (nlRows.data ?? []).map((r) => ({ email: r.email, createdAt: r.created_at })),
     ebook: (ebRows.data ?? []).map((r) => ({
-      nome: r.nome,
-      sobrenome: r.sobrenome,
+      nome: r.nome ? corta(r.nome) : r.nome,
+      sobrenome: r.sobrenome ? corta(r.sobrenome) : r.sobrenome,
       email: r.email,
       celular: r.celular,
       origem: r.origem ?? "teaser",
@@ -77,11 +77,20 @@ export async function getLeadsOverview(): Promise<LeadsOverview> {
  * O painel mostra só os 100 últimos; a lista da live passa disso fácil.
  * Pagina de 1000 em 1000 (teto padrão do PostgREST).
  */
+/** Teto de tamanho por campo vindo do formulário anônimo da LP. */
+const MAX_CAMPO = 120;
+function corta(v: string): string {
+  return v.length > MAX_CAMPO ? v.slice(0, MAX_CAMPO) : v;
+}
+
+/** Teto de linhas da exportação (o formulário da LP é anônimo). */
+const MAX_EXPORT = 50_000;
+
 export async function listLeadsByOrigem(origem: string): Promise<EbookLead[]> {
   const admin = createAdminClient();
   const PAGINA = 1000;
   const todos: EbookLead[] = [];
-  for (let de = 0; ; de += PAGINA) {
+  for (let de = 0; de < MAX_EXPORT; de += PAGINA) {
     const { data, error } = await admin
       .from("ebook_leads")
       .select("nome,sobrenome,email,celular,origem,created_at")
@@ -91,10 +100,10 @@ export async function listLeadsByOrigem(origem: string): Promise<EbookLead[]> {
     if (error) throw new Error(error.message);
     for (const r of data ?? []) {
       todos.push({
-        nome: r.nome,
-        sobrenome: r.sobrenome,
-        email: r.email,
-        celular: r.celular,
+        nome: r.nome ? corta(r.nome) : r.nome,
+        sobrenome: r.sobrenome ? corta(r.sobrenome) : r.sobrenome,
+        email: corta(r.email),
+        celular: r.celular ? corta(r.celular) : r.celular,
         origem: r.origem ?? "teaser",
         createdAt: r.created_at,
       });
@@ -110,7 +119,12 @@ export async function listLeadsByOrigem(origem: string): Promise<EbookLead[]> {
  */
 export function leadsParaCsv(leads: EbookLead[]): string {
   const QUEBRA = "\r\n";
-  const campo = (v: string) => (/[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  // Campos vêm de formulário anônimo: neutraliza fórmula no Excel/Sheets
+  // (célula começando com = + - @ tab ou CR vira texto com um ' na frente).
+  const campo = (bruto: string) => {
+    const v = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto;
+    return /[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  };
   const data = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime())
@@ -119,7 +133,14 @@ export function leadsParaCsv(leads: EbookLead[]): string {
   };
   const linhas = [
     ["Nome", "Sobrenome", "E-mail", "WhatsApp", "Origem", "Data"],
-    ...leads.map((l) => [l.nome ?? "", l.sobrenome ?? "", l.email, l.celular ?? "", rotuloOrigem(l.origem), data(l.createdAt)]),
+    ...leads.map((l) => [
+      corta(l.nome ?? ""),
+      corta(l.sobrenome ?? ""),
+      corta(l.email),
+      corta(l.celular ?? ""),
+      rotuloOrigem(l.origem),
+      data(l.createdAt),
+    ]),
   ];
   // BOM do UTF-8 (U+FEFF), escrito por código para não ser um caractere invisível no fonte.
   return String.fromCharCode(0xfeff) + linhas.map((l) => l.map(campo).join(";")).join(QUEBRA) + QUEBRA;

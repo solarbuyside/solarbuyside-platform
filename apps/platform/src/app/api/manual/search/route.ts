@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getAppAccessStatus, getCurrentUser } from "@/lib/auth/current-user";
 import { searchManualFullText } from "@/lib/manual/manual-index";
 
 export const runtime = "nodejs";
@@ -13,11 +13,13 @@ export const runtime = "nodejs";
  * retornamos página + trecho. O texto fica no servidor (cacheado), então só o
  * resultado trafega — sem enviar ~214KB de texto ao cliente em cada navegação.
  *
- * Protegida por login (o conteúdo do manual é de acesso pago).
+ * Conteúdo pago: exige login E acesso liberado (bloqueio, validade e 2FA da
+ * sessão, checados no banco).
  */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ pages: [] }, { status: 401 });
+  if ((await getAppAccessStatus()) !== "ok") return NextResponse.json({ pages: [] }, { status: 403 });
 
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
   if (q.length < 2) return NextResponse.json({ pages: [] });

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { takeRateLimit } from "@/lib/security/rate-limit";
 import {
   technicalDomainToUpdate,
   financialDomainToUpdate,
@@ -19,6 +20,13 @@ function newToken() {
   return randomBytes(24).toString("base64url");
 }
 
+/** Validade de um link de fornecedor. Gerar de novo depois disso cria outro token. */
+const SHARE_TTL_DAYS = 30;
+
+function shareExpiry() {
+  return new Date(Date.now() + SHARE_TTL_DAYS * 86_400_000).toISOString();
+}
+
 /**
  * Owner-only: ensures the competitor has a share token and returns it. Relies
  * on RLS (the authenticated owner can update their own competitors).
@@ -28,7 +36,7 @@ export async function ensureShareToken(comparisonId: string, competitorId: strin
 
   const { data: existing, error: readError } = await supabase
     .from("competitors")
-    .select("share_token,share_enabled")
+    .select("share_token,share_enabled,share_token_expires_at")
     .eq("id", competitorId)
     .eq("comparison_id", comparisonId)
     .maybeSingle();
@@ -36,19 +44,34 @@ export async function ensureShareToken(comparisonId: string, competitorId: strin
   if (readError) throw new Error(readError.message);
   if (!existing) throw new Error("Competitor not found.");
 
-  if (existing.share_token && existing.share_enabled) {
-    return existing.share_token;
-  }
+  const stillValid =
+    existing.share_token &&
+    existing.share_enabled &&
+    existing.share_token_expires_at &&
+    new Date(existing.share_token_expires_at).getTime() > Date.now();
+  if (stillValid) return existing.share_token!;
 
-  const token = existing.share_token ?? newToken();
+  // Link revogado ou vencido: SEMPRE um token novo (o antigo nunca volta).
+  const token = newToken();
   const { error: updateError } = await supabase
     .from("competitors")
-    .update({ share_token: token, share_enabled: true })
+    .update({ share_token: token, share_enabled: true, share_token_expires_at: shareExpiry() })
     .eq("id", competitorId)
     .eq("comparison_id", comparisonId);
 
   if (updateError) throw new Error(updateError.message);
   return token;
+}
+
+/** Owner-only: revoga o link do fornecedor (desliga e descarta o token). */
+export async function revokeShareToken(comparisonId: string, competitorId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("competitors")
+    .update({ share_token: null, share_enabled: false, share_token_expires_at: null })
+    .eq("id", competitorId)
+    .eq("comparison_id", comparisonId);
+  if (error) throw new Error(error.message);
 }
 
 export type PublicShareTarget = {
@@ -69,11 +92,17 @@ export async function resolveShareToken(token: string): Promise<PublicShareTarge
 
   const { data: competitor, error } = await admin
     .from("competitors")
-    .select("id,comparison_id,company_name,share_enabled")
+    .select("id,comparison_id,company_name,share_enabled,share_token_expires_at")
     .eq("share_token", token)
     .maybeSingle();
 
   if (error || !competitor || !competitor.share_enabled) return null;
+  if (
+    !competitor.share_token_expires_at ||
+    new Date(competitor.share_token_expires_at).getTime() < Date.now()
+  ) {
+    return null;
+  }
 
   const [tech, fin] = await Promise.all([
     admin.from("technical_evaluations").select("*").eq("competitor_id", competitor.id).maybeSingle(),
@@ -101,25 +130,45 @@ export async function submitSharedResponse(
   const target = await resolveShareToken(token);
   if (!target) throw new Error("Link inválido ou expirado.");
 
+  // Formulário público: limite de envios por link.
+  if (!(await takeRateLimit(`share-submit:${target.competitorId}`, 3600, 30))) {
+    throw new Error("Muitos envios em pouco tempo. Tente novamente mais tarde.");
+  }
+
   const parsedTechnical = technicalEvaluationSchema.parse(technical);
   const parsedFinancial = financialEvaluationSchema.parse(financial);
+
+  // O fornecedor NÃO grava as avaliações que são do comprador (reputação de
+  // distribuidor/fabricantes e confiança na viabilidade): elas alimentam a
+  // nota automática. Essas colunas saem do update e ficam como estão.
+  const {
+    distributor_score: _distributorScore,
+    module_maker_score: _moduleMakerScore,
+    inverter_maker_score: _inverterMakerScore,
+    ...techUpdate
+  } = technicalDomainToUpdate(parsedTechnical);
+  const { viability_confidence: _viabilityConfidence, ...finUpdate } =
+    financialDomainToUpdate(parsedFinancial);
+  void [_distributorScore, _moduleMakerScore, _inverterMakerScore, _viabilityConfidence];
 
   const admin = createAdminClient();
   const [techResult, finResult] = await Promise.all([
     admin
       .from("technical_evaluations")
-      .update(technicalDomainToUpdate(parsedTechnical))
+      .update(techUpdate)
       .eq("competitor_id", target.competitorId),
     admin
       .from("financial_evaluations")
-      .update(financialDomainToUpdate(parsedFinancial))
+      .update(finUpdate)
       .eq("competitor_id", target.competitorId),
   ]);
 
   if (techResult.error) throw new Error(techResult.error.message);
   if (finResult.error) throw new Error(finResult.error.message);
 
-  // Audit trail.
+  // Audit trail: no máximo um evento por link a cada 10 min (o formulário
+  // público não pode encher o histórico do comprador).
+  if (!(await takeRateLimit(`share-event:${target.competitorId}`, 600, 1))) return;
   await admin.from("comparison_events").insert({
     comparison_id: target.comparisonId,
     event_type: "competitor.shared_response_submitted",

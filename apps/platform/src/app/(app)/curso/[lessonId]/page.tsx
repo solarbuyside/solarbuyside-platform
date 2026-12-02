@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, Lightbulb, CheckCircle2, Quote, BookOpen } from "luci
 
 import { findLesson, type ContentBlock } from "@/domain/course/content";
 import { getCompletedLessons } from "@/lib/course/progress";
+import { requirePageAccess } from "@/lib/auth/current-user";
 import { CompleteButton } from "./complete-button";
 import { LessonIllustration, type IllustrationKey } from "./illustration";
 
@@ -12,6 +13,7 @@ type LessonPageProps = {
 };
 
 export default async function LessonPage({ params }: LessonPageProps) {
+  await requirePageAccess();
   const { lessonId } = await params;
   const found = findLesson(lessonId);
   if (!found) notFound();

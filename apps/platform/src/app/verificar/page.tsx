@@ -1,10 +1,8 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
 import { CircleAlert, MailCheck } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
-import { verify2faToken, TWO_FA_COOKIE } from "@/lib/auth/two-factor";
+import { getAppAccessStatus } from "@/lib/auth/current-user";
 import { VerifyForm } from "./verify-form";
 
 function maskEmail(email: string) {
@@ -26,12 +24,10 @@ export default async function VerificarPage({
   const email = (data?.claims?.email as string | undefined) ?? "";
 
   if (!userId) redirect("/login");
-  if ((await getCurrentUser())?.isAdmin) redirect("/dashboard"); // equipe não usa 2FA
-
-  const cookieStore = await cookies();
-  if (verify2faToken(userId, cookieStore.get(TWO_FA_COOKIE)?.value)) {
-    redirect("/dashboard"); // já verificado neste login
-  }
+  // Só fica aqui quem ainda precisa do código nesta sessão. Equipe e quem já
+  // verificou seguem para o app (o proxy cuida de bloqueio/expiração).
+  const status = await getAppAccessStatus();
+  if (status !== "needs_2fa") redirect("/dashboard");
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-5">

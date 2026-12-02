@@ -5,6 +5,7 @@ import { ArrowLeft, Users, Mail, Download, Radio } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getLeadsOverview, rotuloOrigem } from "@/lib/landing/leads";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 function fmtDate(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
@@ -12,6 +13,7 @@ function fmtDate(iso: string) {
 }
 
 export default async function AdminLeadsPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

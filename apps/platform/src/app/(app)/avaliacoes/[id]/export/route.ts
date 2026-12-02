@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getAppAccessStatus } from "@/lib/auth/current-user";
 import { loadComparisonInput } from "@/lib/comparisons/repository";
 import { buildComparisonWorkbook } from "@/lib/reports/comparison-xlsx";
 
@@ -7,6 +8,10 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Portão (bloqueio, validade, 2FA) aqui também — rota não passa pelo layout.
+  if ((await getAppAccessStatus()) !== "ok") {
+    return new NextResponse("Acesso não liberado", { status: 403 });
+  }
   const { id } = await params;
   const comparison = await loadComparisonInput(id).catch(() => null);
   if (!comparison) {

@@ -4,7 +4,9 @@ import { Plus } from "lucide-react";
 import { listComparisonSummaries } from "@/lib/comparisons/repository";
 import { AvaliacoesList, type ComparisonListItem } from "./avaliacoes-list";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function AvaliacoesPage() {
+  await requirePageAccess();
   const summaries = await listComparisonSummaries().catch(() => []);
 
   const items: ComparisonListItem[] = summaries.map((s) => ({

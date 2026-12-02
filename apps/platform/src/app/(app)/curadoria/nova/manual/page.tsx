@@ -2,7 +2,9 @@ import { FileText } from "lucide-react";
 
 import { ReviewEditor } from "../review-editor";
 
-export default function CuradoriaManualPage() {
+import { requirePageAccess } from "@/lib/auth/current-user";
+export default async function CuradoriaManualPage() {
+  await requirePageAccess();
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="border-b border-slate-200 pb-5">

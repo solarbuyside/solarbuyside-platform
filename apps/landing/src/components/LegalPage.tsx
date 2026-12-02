@@ -10,17 +10,34 @@ type LegalSection = {
 type Block = { type: 'heading' | 'p'; text: string }
 
 // Só <strong>/<em> sobrevivem (espelha src/lib/legal/rich.ts da plataforma).
+// Tokeniza (tags completas x texto) e escapa todo o texto: um `<` solto ou uma
+// tag sem `>` vira texto, nunca HTML.
 function sanitizeRich(input: string): string {
   if (!input) return ''
-  return input.replace(/<\/?[a-zA-Z][^>]*>/g, (tag) => {
-    const m = tag.match(/^<\/?\s*([a-zA-Z]+)/)
-    const name = m ? m[1].toLowerCase() : ''
-    const isClose = tag.startsWith('</')
-    if (name === 'strong' || name === 'b') return isClose ? '</strong>' : '<strong>'
-    if (name === 'em' || name === 'i') return isClose ? '</em>' : '<em>'
-    if (name === 'br') return ' '
-    return ''
-  })
+  return input
+    .split(/(<[^<>]*>)/g)
+    .map((part) => {
+      if (part.startsWith('<') && part.endsWith('>') && part.length > 1) {
+        const m = part.match(/^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)/)
+        if (!m) return escapeText(part)
+        const isClose = m[1] === '/'
+        const name = m[2].toLowerCase()
+        if (name === 'strong' || name === 'b') return isClose ? '</strong>' : '<strong>'
+        if (name === 'em' || name === 'i') return isClose ? '</em>' : '<em>'
+        if (name === 'br') return ' '
+        return ''
+      }
+      return escapeText(part)
+    })
+    .join('')
+}
+
+function escapeText(text: string): string {
+  return text
+    .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 type LegalPageProps = {

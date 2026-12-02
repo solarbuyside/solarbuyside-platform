@@ -1,16 +1,13 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import {
   getCurrentUser,
   needsOnboarding,
-  needsPasswordSetup,
-  getAccessGate,
+  getAppAccessStatus,
   getAccessExpiry,
 } from "@/lib/auth/current-user";
 import { listComparisonSummaries, listRecentEvents } from "@/lib/comparisons/repository";
 import { loadManualChapters } from "@/lib/manual/manual-index";
-import { verify2faToken, TWO_FA_COOKIE } from "@/lib/auth/two-factor";
 import { AppShell, type SearchItem, type NotificationItem, type ManualChapterItem } from "./app-shell";
 import { OnboardingModal } from "./onboarding-modal";
 import { AccessBlocked } from "./_components/access-blocked";
@@ -43,25 +40,17 @@ function relativeTime(iso: string) {
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  // Portão de acesso pago: barra contas expiradas/bloqueadas (admin e contas
-  // sem validade passam direto).
-  const gate = await getAccessGate();
-  if (!gate.allowed) return <AccessBlocked reason={gate.reason as "expired" | "blocked"} />;
+  // Portão de acesso calculado no banco (mesma regra da RLS): bloqueio,
+  // acesso pago, 2FA desta sessão e senha do 1º acesso. O proxy já barra
+  // antes de chegar aqui; isto é a segunda camada para o render do layout.
+  const status = await getAppAccessStatus();
+  if (status === "blocked" || status === "no_access") return <AccessBlocked reason="blocked" />;
+  if (status === "expired") return <AccessBlocked reason="expired" />;
+  if (status === "needs_2fa") redirect("/verificar");
+  if (status === "needs_password") redirect("/update-password");
+  if (status === "anon") redirect("/login");
 
   const user = await getCurrentUser();
-  // 1º acesso (Greenn): conta criada com senha aleatória. Antes de QUALQUER
-  // coisa (inclusive 2FA), força criar a própria senha. O link do e-mail já
-  // provou posse do e-mail, então não há 2FA aqui — criar a senha conclui.
-  if (user && !user.isAdmin && (await needsPasswordSetup())) {
-    redirect("/update-password");
-  }
-  // 2FA por e-mail: não-admin precisa ter verificado o código deste login.
-  if (user && !user.isAdmin) {
-    const cookieStore = await cookies();
-    if (!verify2faToken(user.id, cookieStore.get(TWO_FA_COOKIE)?.value)) {
-      redirect("/verificar");
-    }
-  }
 
   const showOnboarding = await needsOnboarding();
   const expiry = await getAccessExpiry();

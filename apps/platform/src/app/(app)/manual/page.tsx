@@ -1,10 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getAppAccessStatus, getCurrentUser } from "@/lib/auth/current-user";
 import { loadManualIndex } from "@/lib/manual/manual-index";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ManualReader } from "./manual-reader";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export const metadata = {
   title: "Manual Solar Buy-Side",
 };
@@ -16,15 +17,19 @@ export const metadata = {
  */
 const BUCKET = "manuais";
 const ARQUIVO = "manual-solar-buy-side-2026-06-02.pdf";
-const VALIDADE_DO_LINK_S = 4 * 60 * 60;
+const VALIDADE_DO_LINK_S = 60 * 60;
 
 export default async function ManualPage({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // O link assinado do PDF pago só sai para acesso liberado (bloqueio,
+  // validade e 2FA checados no banco) — não basta o layout.
+  if ((await getAppAccessStatus()) !== "ok") redirect("/acesso-bloqueado");
 
   const index = await loadManualIndex();
   if (!index) notFound();

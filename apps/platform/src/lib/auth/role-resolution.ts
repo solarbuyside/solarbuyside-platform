@@ -1,22 +1,11 @@
-import { isAdminEmail, isProtectedAccount, staffRoleForEmail } from "../env";
+import { protectedRoleForId } from "../env";
 import type { UserRole } from "./roles";
 
 /**
- * Resolução do papel efetivo (server-only: lê o mapa de staff do env.ts, que
- * não deve ir para o bundle do navegador). Puro: quem lê o banco passa o
- * papel salvo em user_roles.
+ * Resolução do papel efetivo (server-only). O papel vem só do que está salvo
+ * em user_roles; sem linha, é comprador. Conta protegida (por id) tem papel
+ * fixo. E-mail nunca decide papel (o usuário controla o próprio e-mail).
  */
-
-/** Papel que o código atribui ao e-mail quando não há papel salvo no banco. */
-export function defaultRoleForEmail(email: string | null | undefined): UserRole {
-  return staffRoleForEmail(email) ?? (isAdminEmail(email) ? "admin" : "user");
-}
-
-/**
- * Papel efetivo. Conta protegida ignora o banco; as demais usam o papel salvo
- * e, sem ele, o padrão do código.
- */
-export function resolveRole(email: string | null | undefined, stored: UserRole | null): UserRole {
-  if (isProtectedAccount(email)) return defaultRoleForEmail(email);
-  return stored ?? defaultRoleForEmail(email);
+export function resolveRole(userId: string | null | undefined, stored: UserRole | null): UserRole {
+  return protectedRoleForId(userId) ?? stored ?? "user";
 }

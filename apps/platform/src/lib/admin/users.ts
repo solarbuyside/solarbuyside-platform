@@ -52,8 +52,8 @@ export async function listManagedUsers(): Promise<ManagedUser[]> {
     fullName: p.full_name,
     companyName: p.company_name,
     phone: p.phone,
-    role: resolveRole(p.email, storedRoles.get(p.id) ?? null),
-    protected: isProtectedAccount(p.email),
+    role: resolveRole(p.id, storedRoles.get(p.id) ?? null),
+    protected: isProtectedAccount(p.id),
     blocked: Boolean(p.blocked_at),
     accessExpiresAt: p.access_expires_at,
     accessSource: p.access_source,
@@ -64,22 +64,20 @@ export async function listManagedUsers(): Promise<ManagedUser[]> {
 
 /**
  * Carrega e-mail + papel efetivo de um usuário (para checagens de permissão
- * no servidor antes de bloquear/remover/trocar papel). Null se não houver perfil.
+ * no servidor antes de bloquear/remover/trocar papel). O e-mail vem do
+ * auth.users (fonte de verdade), nunca de profiles.email; papel e proteção
+ * vêm do id. Null se a conta não existir.
  */
 export async function getManagedUserById(
   userId: string,
 ): Promise<{ id: string; email: string | null; role: UserRole; protected: boolean } | null> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("profiles")
-    .select("email")
-    .eq("id", userId)
-    .maybeSingle();
-  if (!data) return null;
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data?.user) return null;
   return {
     id: userId,
-    email: data.email,
-    role: await resolveRoleById(userId, data.email),
-    protected: isProtectedAccount(data.email),
+    email: data.user.email ?? null,
+    role: await resolveRoleById(userId),
+    protected: isProtectedAccount(userId),
   };
 }

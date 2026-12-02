@@ -5,6 +5,7 @@ import { Check, Loader2, CircleAlert, Save, Plus, Trash2, ChevronUp, ChevronDown
 
 import { cn } from "@/lib/utils";
 import type { LegalDocDb, LegalBlockDb } from "@/lib/legal/admin";
+import { sanitizeRichText } from "@/lib/legal/rich";
 import { saveLegalDocAction } from "./actions";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -154,11 +155,11 @@ function RichEditor({ value, onChange }: { value: string; onChange: (html: strin
   // mas nunca enquanto o campo está focado — evita o cursor "pular" ao digitar.
   React.useEffect(() => {
     const el = ref.current;
-    if (el && document.activeElement !== el && el.innerHTML !== value) el.innerHTML = value;
+    if (el && document.activeElement !== el && el.innerHTML !== value) el.innerHTML = sanitizeRichText(value);
   }, [value]);
 
   const emit = () => {
-    if (ref.current) onChange(ref.current.innerHTML);
+    if (ref.current) onChange(sanitizeRichText(ref.current.innerHTML));
   };
   const toggleBold = () => {
     ref.current?.focus();

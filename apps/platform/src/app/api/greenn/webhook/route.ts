@@ -59,6 +59,24 @@ async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
   }
 }
 
+/**
+ * Tira do payload o que não precisamos guardar (CPF/CNPJ, telefone, endereço,
+ * token do webhook). Fica o necessário para métricas de venda.
+ */
+const PII_KEYS = /^(token|webhook_token|document|cpf|cnpj|cpf_cnpj|doc|phone|cellphone|cel|telefone|mobile|address|endereco|zipcode|cep|street|number|complement|neighborhood|ip)$/i;
+function redactPii(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactPii);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (PII_KEYS.test(k)) continue;
+      out[k] = redactPii(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 export async function POST(req: NextRequest) {
   const expected = cleanEnv(process.env.GREENN_WEBHOOK_TOKEN);
   if (!expected) {
@@ -81,8 +99,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
-  // Log cru para mapear os campos na primeira chamada real.
-  console.log("[greenn] webhook payload:", JSON.stringify(body));
 
   const status =
     pick(body, ["currentStatus", "sale.currentStatus", "sale.status", "status"]) ?? "";
@@ -107,14 +123,14 @@ export async function POST(req: NextRequest) {
         email: email ?? null,
         status: normalized || null,
         event: eventName,
-        raw: body as unknown as Json,
+        raw: redactPii(body) as unknown as Json,
       });
   } catch (e) {
     console.error("[greenn] log event falhou:", e instanceof Error ? e.message : e);
   }
 
   if (!email) {
-    console.error("[greenn] webhook sem email — payload:", JSON.stringify(body));
+    console.error("[greenn] webhook sem email — evento:", eventName, "status:", normalized);
     // 200 para não disparar retries; nada a fazer sem e-mail.
     return NextResponse.json({ ok: true, ignored: "no email" });
   }
@@ -125,7 +141,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: res.ok, action: "provision", created: res.created, error: res.error });
     }
     if (normalized === "refunded" || normalized === "chargedback") {
-      const res = await revokeGreennAccess({ orderId: orderId || undefined, email });
+      const res = await revokeGreennAccess({
+        orderId: orderId || undefined,
+        email: orderId ? undefined : email,
+        status: normalized === "chargedback" ? "chargedback" : "refunded",
+      });
       return NextResponse.json({ ok: res.ok, action: "revoke", error: res.error });
     }
     // refused/waiting_payment/etc — sem ação.

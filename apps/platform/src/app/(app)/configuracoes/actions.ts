@@ -5,12 +5,14 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 
+import { requireAppAccess } from "@/lib/auth/current-user";
 const profileSchema = z.object({
   fullName: z.string().trim().max(120).optional(),
   phone: z.string().trim().max(30).optional(),
 });
 
 export async function updateProfileAction(input: { fullName?: string; phone?: string }) {
+  await requireAppAccess();
   const parsed = profileSchema.parse(input);
   const supabase = await createClient();
 

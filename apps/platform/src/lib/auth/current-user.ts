@@ -1,9 +1,13 @@
 import { cache } from "react";
+import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { isUserRole, type UserRole } from "@/lib/auth/roles";
 import { resolveRole } from "@/lib/auth/role-resolution";
+import { isProtectedAccount } from "@/lib/env";
+import type { AppAccessStatus } from "@/lib/supabase/database.types";
 
+import { callRpc } from "@/lib/supabase/rpc";
 /** Papel do usuário no painel. "user" = comprador comum (sem acesso ao admin). */
 export type { UserRole };
 
@@ -21,10 +25,13 @@ type SessionClaims = {
   sub: string;
   email: string | null;
   fullName: string | null;
+  /** id da sessão do Supabase (claim session_id) — o 2FA é amarrado a ela. */
+  sessionId: string | null;
 };
 
 type GateProfile = {
   access_expires_at: string | null;
+  access_source: string | null;
   blocked_at: string | null;
   password_set_at: string | null;
   onboarded_at: string | null;
@@ -49,8 +56,62 @@ export const getSessionClaims = cache(async (): Promise<SessionClaims | null> =>
     sub: claims.sub,
     email: (claims.email as string | undefined) ?? null,
     fullName: meta.full_name ?? null,
+    sessionId: (claims.session_id as string | undefined) ?? null,
   };
 });
+
+/**
+ * Status de acesso do usuário logado, calculado NO BANCO
+ * (public.app_access_status, migration 0030): bloqueio, origem/validade do
+ * acesso pago, 2FA desta sessão e senha do 1º acesso. É a mesma regra que a
+ * RLS usa, então página, action, rota e REST do Supabase concordam.
+ * Memoizado por request. Falha de consulta = sem acesso (fecha por padrão).
+ */
+export const getAppAccessStatus = cache(async (): Promise<AppAccessStatus> => {
+  const claims = await getSessionClaims();
+  if (!claims) return "anon";
+  const supabase = await createClient();
+  const { data, error } = await callRpc(supabase, "app_access_status");
+  if (error || !data) {
+    console.error("[access] app_access_status falhou:", error?.message);
+    return "no_access";
+  }
+  return data;
+});
+
+/**
+ * Para páginas do app: garante acesso liberado antes de buscar qualquer dado
+ * pago, redirecionando conforme o status (o layout não é fronteira de
+ * autorização — uma navegação parcial pode pulá-lo).
+ */
+export async function requirePageAccess(): Promise<void> {
+  const status = await getAppAccessStatus();
+  if (status === "ok") return;
+  if (status === "anon") redirect("/login");
+  if (status === "needs_2fa") redirect("/verificar");
+  if (status === "needs_password") redirect("/update-password");
+  redirect(`/acesso-bloqueado?motivo=${status === "expired" ? "expired" : "blocked"}`);
+}
+
+export class AccessDeniedError extends Error {
+  constructor(public status: AppAccessStatus) {
+    super(`Acesso negado (${status}).`);
+    this.name = "AccessDeniedError";
+  }
+}
+
+/**
+ * Exige acesso liberado (status "ok"). Use no início de toda server action,
+ * route handler e página do app que entrega conteúdo pago ou grava dados —
+ * nunca confie só no layout. Lança AccessDeniedError; devolve o userId.
+ */
+export async function requireAppAccess(): Promise<string> {
+  const claims = await getSessionClaims();
+  if (!claims) throw new AccessDeniedError("anon");
+  const status = await getAppAccessStatus();
+  if (status !== "ok") throw new AccessDeniedError(status);
+  return claims.sub;
+}
 
 /**
  * Perfil de gating — UMA query por request (memoizada). Traz todas as colunas
@@ -63,7 +124,7 @@ export const getGateProfile = cache(async (): Promise<GateProfile | null> => {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("access_expires_at,blocked_at,password_set_at,onboarded_at,full_name,phone,company_name")
+    .select("access_expires_at,access_source,blocked_at,password_set_at,onboarded_at,full_name,phone,company_name")
     .eq("id", claims.sub)
     .maybeSingle();
   return data ?? null;
@@ -95,8 +156,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!claims) return null;
 
   // Papel salvo no banco (o Francis troca pelo /admin/usuarios); sem papel
-  // salvo vale o mapa de staff / ADMIN_EMAILS. Conta protegida ignora o banco.
-  const role = resolveRole(claims.email, await getStoredRole(claims.sub));
+  // salvo é comprador. Conta protegida tem papel fixo (por id). Equipe
+  // bloqueada perde o papel na hora: vira comprador bloqueado no portão.
+  const resolved = resolveRole(claims.sub, await getStoredRole(claims.sub));
+  const blocked = Boolean((await getGateProfile())?.blocked_at);
+  const role = blocked && !isProtectedAccount(claims.sub) ? "user" : resolved;
 
   return {
     id: claims.sub,
@@ -130,21 +194,14 @@ export async function getAccessExpiry(): Promise<{ expiresAt: string; daysLeft: 
 }
 
 /**
- * Portão de acesso pago (épico GREENN). Bloqueia quando o acesso foi revogado
- * (blocked_at) ou expirou (access_expires_at no passado). Contas sem
- * access_expires_at (antigas/admin/manuais) e admins passam sempre.
+ * Portão de acesso pago (épico GREENN), derivado do status calculado no banco.
+ * Fecha por padrão: conta sem origem de acesso (criada direto no Supabase
+ * Auth), bloqueada ou expirada não passa. Equipe passa (exceto bloqueada).
  */
 export async function getAccessGate(): Promise<AccessGate> {
-  const claims = await getSessionClaims();
-  if (!claims) return { allowed: true, reason: "ok" }; // não logado → middleware trata
-  if (await isStaffSession()) return { allowed: true, reason: "ok" };
-
-  const data = await getGateProfile();
-  if (!data) return { allowed: true, reason: "ok" }; // não trava o app em falha de query
-  if (data.blocked_at) return { allowed: false, reason: "blocked" };
-  if (data.access_expires_at && new Date(data.access_expires_at).getTime() < Date.now()) {
-    return { allowed: false, reason: "expired" };
-  }
+  const status = await getAppAccessStatus();
+  if (status === "expired") return { allowed: false, reason: "expired" };
+  if (status === "blocked" || status === "no_access") return { allowed: false, reason: "blocked" };
   return { allowed: true, reason: "ok" };
 }
 

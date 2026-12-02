@@ -28,3 +28,6 @@ next-env.d.ts
 npm-debug.log*
 yarn-debug.log*
 .pnpm-debug.log*
+
+# Índice do Manual (texto integral, conteúdo pago): mora no bucket privado "manuais".
+/conteudo/manual-index.json

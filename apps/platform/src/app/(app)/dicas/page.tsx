@@ -1,6 +1,8 @@
 import { Lightbulb } from "lucide-react";
 
-export default function GuiasPage() {
+import { requirePageAccess } from "@/lib/auth/current-user";
+export default async function GuiasPage() {
+  await requirePageAccess();
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <div className="border-b border-slate-200 pb-6">

@@ -6,7 +6,9 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { listLegalDocs } from "@/lib/legal/admin";
 import { LegalEditor } from "./editor";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function AdminLegalPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

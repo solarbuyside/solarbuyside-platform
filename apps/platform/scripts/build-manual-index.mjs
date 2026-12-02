@@ -1,31 +1,36 @@
 /**
- * Gera o índice do Manual Solar Buy-Side a partir do PDF em /public.
+ * Gera o índice do Manual Solar Buy-Side (texto por página + bookmarks).
  *
- * Saída: public/manual/manual-index.json com:
- *   - numPages
- *   - outline: árvore de bookmarks (categorias/índice) com a página de destino
- *   - pages: [{ page, text }] texto por página (para busca instantânea no cliente)
+ * O Manual é conteúdo PAGO e o repositório é público: o PDF NUNCA fica em
+ * public/ nem no git, e o índice também não. Uso:
+ *   node scripts/build-manual-index.mjs <caminho/do/manual.pdf>
  *
- * Roda em build-time (Node), não no navegador. Reexecutar quando o PDF mudar:
- *   node scripts/build-manual-index.mjs
+ * Saída: conteudo/manual-index.json (ignorado pelo git). Depois de gerar,
+ * suba o arquivo para o bucket PRIVADO "manuais" do Supabase como
+ * "manual-index.json" — é de lá que a plataforma lê (src/lib/manual/manual-index.ts).
  */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { resolve, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
-const publicDir = resolve(root, "public");
 
-// Descobre o PDF do manual em /public (nome pode mudar de data).
-const pdfName = readdirSync(publicDir).find(
-  (f) => /manual/i.test(f) && f.toLowerCase().endsWith(".pdf"),
-);
-if (!pdfName) {
-  console.error("Nenhum PDF de manual encontrado em /public.");
+const pdfArg = process.argv[2];
+if (!pdfArg) {
+  console.error("Uso: node scripts/build-manual-index.mjs <caminho/do/manual.pdf>");
   process.exit(1);
 }
-const pdfPath = resolve(publicDir, pdfName);
+const pdfPath = resolve(process.cwd(), pdfArg);
+if (!existsSync(pdfPath)) {
+  console.error("PDF não encontrado:", pdfPath);
+  process.exit(1);
+}
+if (pdfPath.startsWith(resolve(root, "public"))) {
+  console.error("O PDF do Manual não pode ficar em public/ (é conteúdo pago).");
+  process.exit(1);
+}
+const pdfName = basename(pdfPath);
 console.log("Manual:", pdfName);
 
 const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -81,10 +86,10 @@ for (let n = 1; n <= doc.numPages; n += 1) {
   if (n % 25 === 0) console.log(`  ...${n}/${doc.numPages}`);
 }
 
-const outDir = resolve(publicDir, "manual");
+const outDir = resolve(root, "conteudo");
 mkdirSync(outDir, { recursive: true });
 const result = { pdf: pdfName, numPages: doc.numPages, outline, pages };
 writeFileSync(resolve(outDir, "manual-index.json"), JSON.stringify(result));
 console.log(
-  `OK: manual-index.json (${outline.length} itens de índice, ${pages.length} páginas).`,
+  `OK: conteudo/manual-index.json (${outline.length} itens de índice, ${pages.length} páginas). Suba para o bucket privado "manuais".`,
 );

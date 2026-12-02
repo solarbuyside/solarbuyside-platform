@@ -13,15 +13,35 @@ const PDF_URL =
 /* Espelha `OrigemLead` em src/v4/captura.ts. Só o "teaser" recebe e-mail. */
 const ORIGENS = ["teaser", "belenergy-credenciamento", "live-lancamento"];
 
+/* Limite de uso via função SQL public.rate_limit_take (migration 0030 da
+   plataforma). true = pode seguir. Sem Supabase configurado, segue. */
+async function takeRateLimit(key, windowSeconds, max) {
+  const url = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY;
+  if (!url || !serviceKey) return true;
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/rate_limit_take`, {
+      method: "POST",
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_key: key, p_window: `${windowSeconds} seconds`, p_max: max }),
+    });
+    if (!r.ok) return true;
+    return (await r.json()) === true;
+  } catch {
+    return true;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.status(405).json({ success: false, message: "Método não permitido" });
     return;
   }
   try {
-    const { nome, celular } = req.body || {};
-    const sobrenome = req.body?.sobrenome || "";
-    const email = (req.body?.email || "").trim().toLowerCase();
+    const nome = String(req.body?.nome || "").trim().slice(0, 80);
+    const sobrenome = String(req.body?.sobrenome || "").trim().slice(0, 80);
+    const celular = String(req.body?.celular || "").slice(0, 30);
+    const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 200);
     /* `origem` separa o lead do teaser do credenciamento Belenergy e da
        inscrição na live de lançamento (pré-lançamento, Francis 29/10).
        Lista fechada: o campo vem do navegador e vai para o banco e para o
@@ -44,8 +64,16 @@ export default async function handler(req, res) {
       res.status(400).json({ success: false, message: "Celular inválido (10 ou 11 dígitos)" });
       return;
     }
-    const ip = (req.headers["x-forwarded-for"] || "").toString().split(",")[0];
-    const ua = (req.headers["user-agent"] || "").toString();
+    const ip = (req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "").toString().split(",")[0].trim();
+    const ua = (req.headers["user-agent"] || "").toString().slice(0, 300);
+
+    /* Rota pública: limite por IP (cadastros) e por e-mail (envio do teaser).
+       Estourou = responde sucesso sem fazer nada (não ensina o limite a quem
+       abusa) e sem gastar cota da Brevo nem encher o banco. */
+    if (!(await takeRateLimit(`lp-lead:ip:${ip || "unknown"}`, 3600, 10))) {
+      res.status(200).json({ success: true });
+      return;
+    }
 
     const url = process.env.SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_KEY;
@@ -82,7 +110,7 @@ export default async function handler(req, res) {
          inscreveu na live também não recebe nada daqui: confirmação e
          lembrete, se houver, são decisão do Francis e saem pelo Brevo, nunca
          disparados sem autorização. */
-      if (origem === "teaser") {
+      if (origem === "teaser" && (await takeRateLimit(`lp-teaser:email:${email}`, 86400, 1))) {
         await fetch(`${BREVO}/smtp/email`, {
           method: "POST",
           headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
@@ -91,7 +119,7 @@ export default async function handler(req, res) {
               name: process.env.BREVO_SENDER_NAME || "Solar Buy-Side",
               email: process.env.BREVO_SENDER_EMAIL || "contato@solarbuyside.com.br",
             },
-            to: [{ email, name: `${nome} ${sobrenome}` }],
+            to: [{ email, name: `${nome} ${sobrenome}`.trim() }],
             subject: "Seu teaser do Código do Vendedor Consultivo",
             htmlContent: `<p>Olá, ${escapeHtml(nome)}!</p><p>Aqui está o seu teaser gratuito do <strong>Código do Vendedor Consultivo</strong>:</p><p><a href="${PDF_URL}">Baixar o teaser (PDF)</a></p><p>Equipe Solar Buy-Side</p>`,
           }),

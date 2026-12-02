@@ -6,7 +6,9 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { listLandingSections, getLandingGlobals } from "@/lib/landing/content-admin";
 import { LandingEditor } from "./editor";
 
+import { requirePageAccess } from "@/lib/auth/current-user";
 export default async function AdminLandingPage() {
+  await requirePageAccess();
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
 

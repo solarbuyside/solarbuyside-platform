@@ -15,6 +15,7 @@ import {
   type TechnicalEvaluation,
 } from "@/domain/comparisons/types";
 import { createClient } from "@/lib/supabase/server";
+import { requireAppAccess } from "@/lib/auth/current-user";
 import {
   companyDomainToUpdate,
   companyRowToDomain,
@@ -72,18 +73,15 @@ type ComparisonWithCompetitors = {
   competitors: CompetitorRow[] | null;
 };
 
+/**
+ * Sessão + portão de acesso (bloqueio, acesso pago, 2FA da sessão, senha do
+ * 1º acesso), checado no banco. Toda leitura/escrita do repositório passa
+ * aqui, então server actions e rotas não dependem do layout para isso.
+ */
 async function getAuthenticatedUserId() {
+  const userId = await requireAppAccess();
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-
-  if (error || !data?.claims?.sub) {
-    throw new Error("Authentication required.");
-  }
-
-  return {
-    supabase,
-    userId: data.claims.sub,
-  };
+  return { supabase, userId };
 }
 
 async function cleanupDraftAfterSeedFailure(supabase: SupabaseServerClient, comparisonId: string) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getAppAccessStatus, getCurrentUser } from "@/lib/auth/current-user";
 import { ORIGENS_LEAD, leadsParaCsv, listLeadsByOrigem } from "@/lib/landing/leads";
 
 /**
@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
+  // Equipe bloqueada já perde o papel no getCurrentUser; o status confirma.
+  if (!user?.isAdmin || (await getAppAccessStatus()) !== "ok") {
     return NextResponse.json({ error: "Não autorizado." }, { status: 403 });
   }
 

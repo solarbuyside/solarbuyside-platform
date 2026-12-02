@@ -1,14 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppUrl } from "@/lib/env";
 import { resolveRoleById } from "@/lib/auth/role-store";
-import { make2faToken, TWO_FA_COOKIE } from "@/lib/auth/two-factor";
+import { getAppAccessStatus } from "@/lib/auth/current-user";
+import { markSession2faVerified, RECOVERY_COOKIE, verifyRecoveryToken } from "@/lib/auth/two-factor";
+import { safeNextPath } from "@/lib/auth/safe-next";
+import { clientIp, emailKey, takeRateLimit } from "@/lib/security/rate-limit";
 import { validatePassword } from "@/lib/auth/password-rules";
 import { sendAccessEmail } from "@/lib/email/brevo";
 
@@ -20,11 +23,6 @@ function stringValue(formData: FormData, key: string) {
 function redirectWith(pathname: string, type: "error" | "message", value: string) {
   const params = new URLSearchParams({ [type]: value });
   redirect(`${pathname}?${params.toString()}`);
-}
-
-function safeNextPath(value: string) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
-  return value;
 }
 
 export async function signInAction(formData: FormData) {
@@ -48,9 +46,8 @@ export async function signInAction(formData: FormData) {
     redirectWith("/login", "error", friendly);
   }
 
-  // Sempre exige nova verificação 2FA a cada login: apaga o cookie de verificação.
-  const cookieStore = await cookies();
-  cookieStore.delete(TWO_FA_COOKIE);
+  // Cada login abre uma sessão nova do Supabase (session_id novo), e o 2FA é
+  // amarrado à sessão no banco — então todo login exige o código de novo.
 
   // Refresh server-rendered routes so the freshly written session cookies are
   // picked up before navigating, avoiding the client "unexpected response" race.
@@ -58,7 +55,7 @@ export async function signInAction(formData: FormData) {
 
   // Equipe (admin/editor) não passa pelo 2FA por e-mail. O papel vem do banco
   // (user_roles), igual ao portão do app, para os dois nunca discordarem.
-  if (!data.user || (await resolveRoleById(data.user.id, data.user.email ?? email)) !== "user") {
+  if (!data.user || (await resolveRoleById(data.user.id)) !== "user") {
     redirect(next);
   }
 
@@ -95,14 +92,19 @@ async function sendFirstAccessLink(email: string): Promise<void> {
     options: { redirectTo: `${getAppUrl()}/update-password` },
   });
   const tokenHash = linkData?.properties?.hashed_token;
-  if (linkErr || !tokenHash) return; // conta inexistente: silêncio
+  const userId = linkData?.user?.id;
+  if (linkErr || !tokenHash || !userId) return; // conta inexistente: silêncio
 
-  const actionLink = `${getAppUrl()}/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=${encodeURIComponent("/update-password")}`;
+  // Perfil pelo ID do auth (não por profiles.email, que não é fonte de verdade).
   const { data: profile } = await admin
     .from("profiles")
-    .select("full_name")
-    .eq("email", email)
+    .select("full_name,password_set_at")
+    .eq("id", userId)
     .maybeSingle();
+  // Quem já criou a senha usa "Esqueci a senha"; aqui não reenviamos.
+  if (profile?.password_set_at) return;
+
+  const actionLink = `${getAppUrl()}/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=${encodeURIComponent("/update-password")}`;
 
   await sendAccessEmail({ to: email, name: profile?.full_name ?? null, actionLink });
 }
@@ -114,7 +116,13 @@ export async function firstAccessAction(formData: FormData) {
     redirectWith("/primeiro-acesso", "error", "Informe seu e-mail.");
   }
 
-  await sendFirstAccessLink(email);
+  // Anônimo e dispara e-mail: limite por IP e por e-mail (protege a cota da
+  // Brevo, que também entrega os códigos de 2FA de todo mundo).
+  const ip = await clientIp();
+  const allowed =
+    (await takeRateLimit(`first-access:ip:${ip}`, 3600, 5)) &&
+    (await takeRateLimit(`first-access:email:${emailKey(email)}`, 600, 1));
+  if (allowed) await sendFirstAccessLink(email);
 
   redirectWith(
     "/primeiro-acesso",
@@ -130,8 +138,19 @@ export async function resetPasswordAction(formData: FormData) {
     redirectWith("/reset-password", "error", "Informe seu e-mail.");
   }
 
-  const headerStore = await headers();
-  const origin = headerStore.get("origin") ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  // Limite por IP e por e-mail: cada pedido gasta a cota de e-mail do projeto.
+  const ip = await clientIp();
+  const allowed =
+    (await takeRateLimit(`reset:ip:${ip}`, 3600, 5)) &&
+    (await takeRateLimit(`reset:email:${emailKey(email)}`, 300, 1));
+  if (!allowed) {
+    // Resposta neutra (não revela se o e-mail existe nem o limite).
+    redirectWith("/reset-password", "message", "Enviamos um link de recuperacao para o seu e-mail.");
+  }
+
+  // Base fixa do app — nunca o cabeçalho Origin do cliente (dava para apontar
+  // o link do e-mail para um domínio de terceiros).
+  const origin = getAppUrl();
   const supabase = await createClient();
   // redirect_to aponta para a nossa rota de callback, que troca o token por
   // sessão (server-side) antes de seguir para /update-password.
@@ -162,32 +181,53 @@ export async function updatePasswordAction(formData: FormData) {
   }
 
   const supabase = await createClient();
+
+  // Só troca a senha quem (a) veio do link enviado ao próprio e-mail
+  // (/auth/confirm grava RECOVERY_COOKIE) ou (b) já passou pelo 2FA desta
+  // sessão / é da equipe (status do banco "ok" ou "needs_password"). Sem isso,
+  // quem soubesse só a senha abria /update-password, trocava a senha e
+  // pulava o código por e-mail.
+  const { data: current } = await supabase.auth.getClaims();
+  const currentUserId = current?.claims?.sub as string | undefined;
+  const sessionId = current?.claims?.session_id as string | undefined;
+  if (!currentUserId) {
+    redirectWith("/login", "error", "Sua sessão expirou. Entre novamente ou solicite um novo link.");
+  }
+  const cookieJar = await cookies();
+  const fromEmailLink = verifyRecoveryToken(currentUserId!, cookieJar.get(RECOVERY_COOKIE)?.value);
+  const status = await getAppAccessStatus();
+  const passed2fa = status === "ok" || status === "needs_password";
+  if (!fromEmailLink && !passed2fa) {
+    redirectWith(
+      "/reset-password",
+      "error",
+      "Por segurança, abra o link enviado ao seu e-mail para definir a senha.",
+    );
+  }
+
   const { data: updated, error } = await supabase.auth.updateUser({ password });
 
   if (error) {
     redirectWith("/update-password", "error", "Nao foi possivel atualizar a senha.");
   }
 
-  // Quem chega aqui veio do link de recuperação/acesso enviado ao próprio
-  // e-mail — ou seja, já provou posse do e-mail. Satisfaz o 2FA desta sessão
-  // (evita o /verificar redundante logo após o reset / 1º acesso da Greenn).
   const userId = updated?.user?.id;
   if (userId) {
-    // Marca que o usuário já criou a própria senha (encerra o 1º acesso) e
-    // satisfaz o 2FA desta sessão (cookie) — evita o /verificar redundante.
+    // Marca que o usuário já criou a própria senha (encerra o 1º acesso).
     await createAdminClient()
       .from("profiles")
       .update({ password_set_at: new Date().toISOString() })
       .eq("id", userId);
 
+    // Veio do link do e-mail = já provou posse do e-mail: satisfaz o 2FA
+    // desta sessão (evita o /verificar redundante após reset / 1º acesso).
+    if (fromEmailLink) await markSession2faVerified(userId, sessionId);
+
+    // Senha nova derruba as outras sessões abertas (quem tinha a senha antiga).
+    await supabase.auth.signOut({ scope: "others" });
+
     const cookieStore = await cookies();
-    cookieStore.set(TWO_FA_COOKIE, make2faToken(userId), {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 12, // 12h
-    });
+    cookieStore.delete(RECOVERY_COOKIE);
   }
 
   revalidatePath("/", "layout");
@@ -196,9 +236,12 @@ export async function updatePasswordAction(formData: FormData) {
 
 export async function signOutAction() {
   const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const sessionId = data?.claims?.session_id as string | undefined;
   await supabase.auth.signOut();
+  if (sessionId) await createAdminClient().from("session_2fa").delete().eq("session_id", sessionId);
   const cookieStore = await cookies();
-  cookieStore.delete(TWO_FA_COOKIE);
+  cookieStore.delete(RECOVERY_COOKIE);
   revalidatePath("/", "layout");
   redirect("/login");
 }
