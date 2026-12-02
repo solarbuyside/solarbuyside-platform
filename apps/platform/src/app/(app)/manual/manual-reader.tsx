@@ -203,8 +203,7 @@ export function ManualReader({
             });
         };
         const loaded = await pdfjs.getDocument({
-          range: transporte,
-          length: pdfBytes,
+          range: transporte, // o tamanho já vai no transporte (pdf.js 6)
           disableAutoFetch: true,
           rangeChunkSize: 262144,
         }).promise;

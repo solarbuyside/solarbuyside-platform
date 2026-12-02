@@ -60,6 +60,11 @@ export async function uploadLandingImage(file: File, folder: string): Promise<Up
   if (file.size > MAX_IMAGE_BYTES) {
     throw new Error("Imagem muito grande (máximo 5 MB).");
   }
+  // O tipo declarado vem do navegador: confere os bytes reais do arquivo.
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (!matchesMagic(file.type, head)) {
+    throw new Error("O arquivo não é uma imagem válida desse formato.");
+  }
 
   const admin = createAdminClient();
   const path = buildPath(folder, file.name, file.type);
@@ -81,4 +86,21 @@ export async function uploadLandingImage(file: File, folder: string): Promise<Up
 
   const { data } = admin.storage.from(LANDING_IMAGES_BUCKET).getPublicUrl(path);
   return { url: data.publicUrl, path };
+}
+
+/** Assinatura (magic bytes) de cada formato aceito. */
+function matchesMagic(mime: string, b: Uint8Array): boolean {
+  const at = (i: number, ...bytes: number[]) => bytes.every((v, k) => b[i + k] === v);
+  switch (mime) {
+    case "image/png":
+      return at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case "image/jpeg":
+      return at(0, 0xff, 0xd8, 0xff);
+    case "image/gif":
+      return at(0, 0x47, 0x49, 0x46, 0x38);
+    case "image/webp":
+      return at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50);
+    default:
+      return false;
+  }
 }

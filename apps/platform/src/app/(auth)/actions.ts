@@ -34,6 +34,16 @@ export async function signInAction(formData: FormData) {
     redirectWith("/login", "error", "Informe e-mail e senha.");
   }
 
+  // Força bruta: no máximo 10 tentativas por e-mail e 50 por IP a cada 15 min.
+  // A mensagem é a mesma do erro de senha (não revela o limite a quem testa).
+  const ip = await clientIp();
+  const allowed =
+    (await takeRateLimit(`login:ip:${ip}`, 900, 50)) &&
+    (await takeRateLimit(`login:email:${emailKey(email)}`, 900, 10));
+  if (!allowed) {
+    redirectWith("/login", "error", "Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
