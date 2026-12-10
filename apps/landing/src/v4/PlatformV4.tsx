@@ -186,7 +186,7 @@ export const PlatformV4: React.FC = () => {
                  no desktop) devolve `inherit` para p com text-center e só
                  respeita o alinhamento quando ele vem do pai. */
               <div className="mt-3 text-center">
-                <p className="text-xs leading-snug text-slate-300">
+                <p className="text-base leading-snug text-slate-300">
                   <CMSText value={playerObs} />
                 </p>
               </div>
