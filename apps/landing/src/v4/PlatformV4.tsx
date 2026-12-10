@@ -107,6 +107,11 @@ export const PlatformV4: React.FC = () => {
 
   const lead =
     txt('lead', 'A Plataforma de Avaliação Solar Buy-Side revela as forças e fraquezas das suas ofertas, ajudando sua empresa a entregar propostas mais competitivas, confiáveis e persuasivas.')
+  /* Frase acima do player e observação em letra miúda abaixo dele (pedido
+     com print anotado, 09/12). Chaves novas no CMS: enquanto não existirem no
+     banco, valem estes textos; apagadas no admin, somem da página. */
+  const playerTitulo = txt('playerTitle', 'Veja como avaliar sua proposta')
+  const playerObs = txt('playerNote', 'Obs.: na versão para integradores, o preenchimento dos dados é manual.')
   const legenda = txt(
     'tableCaption',
     'Seis propostas para o mesmo cliente. Venceu a de <span class="cms-bold">R$ 16.342,80</span>, nem a mais cara, nem a mais barata, porque teve o maior Índice de Confiabilidade: <span class="cms-orange">79,2 de 100</span>, com a melhor pontuação em confiabilidade da integradora e em reputação da tecnologia proposta.',
@@ -202,7 +207,22 @@ export const PlatformV4: React.FC = () => {
         <div className="relative mt-12">
           <div className="pointer-events-none absolute -inset-10 rounded-full bg-orange-500/[0.07] blur-[130px]" aria-hidden />
           <Reveal className="relative">
+            {temConteudo(playerTitulo) && (
+              <p className="mb-4 font-['Sora'] text-lg font-bold text-white md:text-xl">
+                <CMSText value={playerTitulo} />
+              </p>
+            )}
             <JornadaPlataformaV4 />
+            {temConteudo(playerObs) && (
+              /* Centralizado no div, não no <p>: o `.v4-just` (texto justificado
+                 no desktop) devolve `inherit` para p com text-center e só
+                 respeita o alinhamento quando ele vem do pai. */
+              <div className="mt-3 text-center">
+                <p className="text-xs leading-snug text-slate-500">
+                  <CMSText value={playerObs} />
+                </p>
+              </div>
+            )}
             <RiskScale />
           </Reveal>
         </div>
