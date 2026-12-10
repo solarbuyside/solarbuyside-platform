@@ -5,7 +5,7 @@ import { Cta, CtaArrow, GrainOverlay, Kicker, Reveal, SolarCells } from './atoms
 import { scrollToId } from './scroll'
 import { ID_LIVE, usePreLancamento } from './prelancamento'
 import { criarTxt, temConteudo } from './cms'
-import { JornadaPlataformaV4 } from './JornadaPlataformaV4'
+import { PlayerPlataformaV4 } from './PlayerPlataformaV4'
 
 /* PLATAFORMA DE AVALIAÇÃO — bloco reescrito conforme os slides do Francis
    (2026-06): copy virada pro vendedor ("sua proposta tem nota; teste antes que
@@ -25,46 +25,11 @@ import { JornadaPlataformaV4 } from './JornadaPlataformaV4'
    v4-serif laranja e lead em slate (sem o lead âmbar, que é exclusivo do
    spotlight do Manual). */
 
-/* OS DADOS E A TABELA DO EXEMPLO MUDARAM DE ARQUIVO.
-
-   Eles viraram o painel 4 da jornada, em JornadaPlataformaV4.tsx, junto com os
-   outros quatro (preenchimento, pontuacao de empresas, pontuacao tecnologica e
-   a escolhida). Nada se perdeu: a tabela que ficava aqui e o penultimo quadro
-   de la, com os mesmos numeros, a mesma coluna vencedora em laranja e a mesma
-   regua /100 que a Escala de Risco logo abaixo usa.
-
-   A Escala de Risco continua AQUI porque ela nao e um passo da jornada: e a
-   legenda da regua, e vale para a tabela inteira. */
-
-/* Escala na MESMA régua da tabela (/100) — a versão /10 da plataforma não faz
-   sentido aqui porque as sub-linhas "nota /10" foram removidas do exemplo.
-
-   As faixas eram 0–40 / 50–60 / 70–80 / 90–100 e deixavam buracos: uma nota
-   61,6 (Fotovolta Express, na própria tabela acima) não caía em faixa
-   nenhuma. Agora cobrem 0 a 100 sem buraco e sem sobreposição (Francis,
-   slide 3 de 03/08). A mesma correção foi feita na régua /10 do comparativo
-   da plataforma. */
-const RISK = [
-  { range: '0–40', label: 'Risco Crítico', cls: 'bg-red-500' },
-  { range: '41–60', label: 'Risco Moderado', cls: 'bg-amber-500' },
-  { range: '61–80', label: 'Risco Baixo', cls: 'bg-emerald-500' },
-  { range: '81–100', label: 'Risco Mínimo', cls: 'bg-blue-500' },
-] as const
-
-/* Escala de risco — abaixo da tabela, compacta (tamanho menor, pedido do Francis) */
-const RiskScale: React.FC = () => (
-  <div className="mt-5">
-    <p className="v4-mono mb-2 text-[10px] uppercase tracking-[0.2em] text-slate-500">Escala de risco</p>
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {RISK.map((r) => (
-        <div key={r.range} className={`rounded-lg ${r.cls} px-3 py-2 text-center text-white`}>
-          <p className="font-['Sora'] text-sm font-extrabold leading-none">{r.range}</p>
-          <p className="mt-1 text-[10px] font-semibold opacity-90">{r.label}</p>
-        </div>
-      ))}
-    </div>
-  </div>
-)
+/* A ESCALA DE RISCO E A LEGENDA DO EXEMPLO SAÍRAM (pedido com print, 10/12).
+   Elas explicavam a tabela da jornada animada, que deu lugar ao vídeo da
+   Plataforma (PlayerPlataformaV4). Sem a tabela na tela, a régua e a frase
+   "Seis propostas para o mesmo cliente..." não tinham mais o que legendar.
+   `tableCaption` continua gravado no banco, só não é lido. */
 
 export const PlatformV4: React.FC = () => {
   const { getSection } = useContent()
@@ -112,10 +77,6 @@ export const PlatformV4: React.FC = () => {
      banco, valem estes textos; apagadas no admin, somem da página. */
   const playerTitulo = txt('playerTitle', 'Veja como avaliar sua proposta')
   const playerObs = txt('playerNote', 'Obs.: na versão para integradores, o preenchimento dos dados é manual.')
-  const legenda = txt(
-    'tableCaption',
-    'Seis propostas para o mesmo cliente. Venceu a de <span class="cms-bold">R$ 16.342,80</span>, nem a mais cara, nem a mais barata, porque teve o maior Índice de Confiabilidade: <span class="cms-orange">79,2 de 100</span>, com a melhor pontuação em confiabilidade da integradora e em reputação da tecnologia proposta.',
-  )
   /* Os três bullets ("Compare propostas lado a lado", "Pontuação por
      reputação…", "Índice de Confiabilidade de 0 a 100") saíram na V5, slide 4:
      "Eliminar os 3 bullets".
@@ -128,7 +89,9 @@ export const PlatformV4: React.FC = () => {
   // CTA 5 (Francis, slide 15: "criar CTA 5"). O botão já existia aqui, o que
   // mudou foi a frase: agora nomeia os três itens do pacote. O texto anterior
   // é tratado como legado para a LP não depender do seed.
-  const ctaCms = txt('ctaButton', '')
+  // Default = o texto que está no banco de produção (10/12), para a prévia
+  // local mostrar o mesmo botão do site no ar.
+  const ctaCms = txt('ctaButton', 'Quero o Método Completo - R$ 797,00')
   /* Pré-lançamento: o rótulo de vendas traz o preço ("R$ 797,00"), que não
      pode aparecer antes da live; o botão leva à inscrição, com o texto do
      período (seção `lancamento`, campo sectionCta). */
@@ -212,33 +175,25 @@ export const PlatformV4: React.FC = () => {
                 <CMSText value={playerTitulo} />
               </p>
             )}
-            <JornadaPlataformaV4 />
+            {/* O vídeo substituiu a jornada animada (JornadaPlataformaV4, mantida no
+                repo caso volte). A capa repete o título da seção. */}
+            <PlayerPlataformaV4
+              tituloBranco={tituloBranco || 'Sua proposta tem nota.'}
+              tituloLaranja={tituloLaranja || 'A do seu concorrente também.'}
+            />
             {temConteudo(playerObs) && (
               /* Centralizado no div, não no <p>: o `.v4-just` (texto justificado
                  no desktop) devolve `inherit` para p com text-center e só
                  respeita o alinhamento quando ele vem do pai. */
               <div className="mt-3 text-center">
-                <p className="text-xs leading-snug text-slate-500">
+                <p className="text-xs leading-snug text-slate-300">
                   <CMSText value={playerObs} />
                 </p>
               </div>
             )}
-            <RiskScale />
           </Reveal>
         </div>
 
-        {/* A legenda da tabela (Francis, 06/08, slide 5: "frase explicativa
-            para inserir"). Sem ela a tabela é um monte de número e o visitante
-            precisa achar sozinho por que a segunda coluna venceu. Texto dele,
-            com os travessões trocados por vírgulas: a LP não usa travessão em
-            texto visível. Aceita marcação do CMS para destacar os números. */}
-        {temConteudo(legenda) && (
-          <Reveal delay={90}>
-            <p className="mt-8 border-l-2 border-orange-500/50 pl-5 text-lg leading-relaxed text-slate-300 md:text-xl">
-              <CMSText value={legenda} />
-            </p>
-          </Reveal>
-        )}
 
         {/* Aqui ficava a lista "O que isso significa na prática", com os três
             bullets eliminados no slide 4 da V5. Ver o comentário na leitura de
@@ -246,7 +201,7 @@ export const PlatformV4: React.FC = () => {
 
         {/* Botão laranja cheio (era ghost-dark, apagado demais) e sem a nota
             "Acesso por 6 meses..." embaixo. Gabriel, 26/07. */}
-        {temConteudo(ctaButton) && <Reveal delay={200} className="mt-12 flex justify-center">
+        {temConteudo(ctaButton) && <Reveal delay={200} className="mt-8 flex justify-center">
           <Cta size="lg" onClick={() => scrollToId(preLancamento ? ID_LIVE : 'oferta')}>
             {ctaButton}
             <CtaArrow size={20} />
